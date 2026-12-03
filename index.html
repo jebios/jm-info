@@ -358,13 +358,13 @@ function menuAparelhos(){
       const quando = a.ultimoAcesso ? tempoRelativo(a.ultimoAcesso) : '—';
       return `<tr style="${a.bloqueado?'opacity:.5':''}">
         <td><b>${esc(a.nome||'Aparelho')}</b>${eu?' <span class="badge b-concluida">este aparelho</span>':''}${a.bloqueado?' <span class="badge b-desistencia">bloqueado</span>':''}
-          <div style="font-size:11px;color:var(--muted)">1º acesso: ${a.primeiroAcesso?fdate(new Date(a.primeiroAcesso).toISOString().slice(0,10)):'—'}</div></td>
+          <div style="font-size:11px;color:var(--muted)">1º acesso: ${a.primeiroAcesso?fdate(isoLocal(new Date(a.primeiroAcesso))):'—'}</div></td>
         <td style="font-size:12px">${quando}</td>
         <td class="right">
           ${eu ? '<span class="hint">—</span>' : (a.bloqueado
             ? `<button class="btn sec sm" onclick="desbloquearAparelho('${a.id}')">Desbloquear</button>`
             : `<button class="btn warn sm" onclick="bloquearAparelho('${a.id}')">Bloquear</button>`)}
-          ${!eu?`<button class="btn sec sm" onclick="renomearAparelho('${a.id}','${esc(a.nome||'')}')">Renomear</button>`:`<button class="btn sec sm" onclick="renomearAparelho('${a.id}','${esc(a.nome||'')}')">Renomear</button>`}
+          <button class="btn sec sm" onclick="renomearAparelho(${esc(JSON.stringify(a.id))},${esc(JSON.stringify(a.nome||''))})">Renomear</button>
         </td></tr>`;
     }).join('')}</tbody></table>` : '<div class="empty">Nenhum aparelho registrado ainda.</div>');
   }).catch(()=>{ const box=document.getElementById('ap-lista'); if(box) box.innerHTML='<div class="empty">Não foi possível carregar.</div>'; });
@@ -400,6 +400,10 @@ async function renomearAparelho(id, nomeAtual){
 
 
 // Aplica dados vindos da nuvem, com proteções contra apagar o que é mais novo aqui
+function garantirSeqOS(){
+  const max = (DB.ordens||[]).reduce((m,o)=>Math.max(m, Number(o.num)||0), 0);
+  if(!DB.seqOS || DB.seqOS <= max) DB.seqOS = max + 1;
+}
 function aplicarRemoto(remoto){
   const remT = remoto.atualizadoEm || 0;
   const locT = DB.atualizadoEm || 0;
@@ -410,7 +414,8 @@ function aplicarRemoto(remoto){
   NUVEM.aplicandoRemoto = true;
   DB = remoto;
   DB.servicos=DB.servicos||[]; DB.gastos=DB.gastos||[]; DB.funcionarios=DB.funcionarios||[]; DB.lembretes=DB.lembretes||[]; DB.agenda=DB.agenda||[]; DB.horarios=DB.horarios||[]; DB.creditos=DB.creditos||[];
-  try{ localStorage.setItem(KEY, JSON.stringify(DB)); }catch(e){}
+  garantirSeqOS();
+  salvarLocal();
   render();
   atualizarStatusNuvem('🟢 Sincronizado');
   NUVEM.aplicandoRemoto = false;
@@ -421,6 +426,56 @@ function atualizarStatusNuvem(txt){
   if(el) el.textContent = txt;
 }
 
+/* ---- Armazenamento local: IndexedDB (sem o limite de ~5 MB do localStorage) ---- */
+function idbOpen(){
+  return new Promise((res,rej)=>{
+    if(!window.indexedDB) return rej(new Error('sem IndexedDB'));
+    const r = indexedDB.open('tecservice-idb', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function idbGet(k){
+  const db = await idbOpen();
+  return new Promise((res,rej)=>{
+    const q = db.transaction('kv').objectStore('kv').get(k);
+    q.onsuccess = () => { db.close(); res(q.result); };
+    q.onerror = () => { db.close(); rej(q.error); };
+  });
+}
+async function idbSet(k,v){
+  const db = await idbOpen();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction('kv','readwrite');
+    tx.objectStore('kv').put(v,k);
+    tx.oncomplete = () => { db.close(); res(); };
+    tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); };
+  });
+}
+let _avisouFalhaLocal = false;
+async function salvarLocal(){
+  const json = JSON.stringify(DB);
+  try{
+    if(temClaudeStorage){ await window.storage.set(KEY, json); return true; }
+    try{
+      await idbSet(KEY, json);
+      try{ localStorage.removeItem(KEY); }catch(e){}   // libera o espaço da cópia antiga
+      return true;
+    }catch(e1){
+      localStorage.setItem(KEY, json);                  // reserva, se o IndexedDB não existir
+      return true;
+    }
+  }catch(e){
+    if(!_avisouFalhaLocal){
+      _avisouFalhaLocal = true;
+      alert(NUVEM.ativa
+        ? '⚠ Não foi possível guardar uma cópia neste aparelho (espaço cheio ou navegador anônimo). Os dados continuam indo para a nuvem.'
+        : '❌ Não foi possível salvar neste aparelho. Verifique se o navegador não está em modo anônimo ou sem espaço.');
+    }
+    return false;
+  }
+}
 async function load(){
   // 1) carrega o que houver localmente (rápido, funciona offline)
   try{
@@ -428,8 +483,13 @@ async function load(){
       const r = await window.storage.get(KEY);
       if(r && r.value) DB = JSON.parse(r.value);
     } else {
-      const r = localStorage.getItem(KEY);
-      if(r) DB = JSON.parse(r);
+      let txt = null;
+      try{ txt = await idbGet(KEY); }catch(e){}
+      if(!txt){ try{ txt = localStorage.getItem(KEY); }catch(e){} }   // migra a cópia antiga do localStorage
+      if(txt){
+        DB = JSON.parse(txt);
+        salvarLocal();                                                  // grava no IndexedDB (migração)
+      }
     }
   }catch(e){ /* primeira utilização */ }
   DB.servicos = DB.servicos || [];
@@ -439,12 +499,14 @@ async function load(){
   DB.agenda = DB.agenda || [];
   DB.horarios = DB.horarios || [];
   DB.creditos = DB.creditos || [];
+  garantirSeqOS();
   // 2) tenta conectar na nuvem (se configurada); ela sobrepõe com a versão mais nova
   await iniciarNuvem();
   render();
   setTimeout(alertaContasVencendo, 800); // lembrete de contas ao abrir
   setTimeout(alertaLembretesRetorno, 1200); // lembrete de retorno de clientes
   setTimeout(checarHorarios, 1600); // avisos de horário de atendimento
+  setTimeout(alertaBackup, 2400);   // lembrete semanal de backup
   setInterval(checarHorarios, 60000); // verifica a cada minuto
 }
 async function checarHorarios(){
@@ -472,6 +534,19 @@ function alertaLembretesRetorno(){
   }).join('\n');
   alert('🔄 CLIENTES PARA CONTATAR (retorno de serviço):\n\n'+linhas+'\n\nVeja no Painel para avisar por WhatsApp.');
 }
+function alertaBackup(){
+  try{
+    if(localStorage.getItem('tecservice-alerta-backup')===hoje()) return;
+    if(!(DB.ordens||[]).length && !(DB.clientes||[]).length) return;
+    const ult = localStorage.getItem('tecservice-ultimo-backup');
+    const dias = ult ? -diasAte(ult) : null;
+    if(dias!==null && dias<7) return;
+    localStorage.setItem('tecservice-alerta-backup', hoje());
+    const msg = ult ? `💾 Faz ${dias} dia(s) que você não baixa um backup.\n\nBaixar agora?`
+                    : '💾 Você ainda não baixou nenhum backup neste aparelho.\n\nBaixar agora?';
+    if(confirm(msg)) exportarBackup('backup');
+  }catch(e){}
+}
 function alertaContasVencendo(){
   // mostra o aviso no máximo uma vez por dia
   try{ if(localStorage.getItem('tecservice-alerta-contas')===hoje()) return; }catch(e){}
@@ -486,26 +561,35 @@ function alertaContasVencendo(){
   alert('🔔 CONTAS A PAGAR PRÓXIMAS DO VENCIMENTO:\n\n'+linhas+'\n\nVeja mais na aba Financeiro ou no Painel.');
 }
 
+let _envioTimer = null;
 async function save(){
   DB.atualizadoEm = Date.now();
-  // grava local (reserva/offline)
+  await salvarLocal();                 // cópia local imediata
+  agendarEnvioNuvem();                 // nuvem: junta várias alterações seguidas em 1 envio
+}
+function agendarEnvioNuvem(){
+  if(!NUVEM.ativa || !NUVEM.ref || NUVEM.aplicandoRemoto) return;
+  atualizarStatusNuvem('🟡 Enviando…');
+  clearTimeout(_envioTimer);
+  _envioTimer = setTimeout(enviarNuvem, 1500);
+}
+async function enviarNuvem(){
+  clearTimeout(_envioTimer); _envioTimer = null;
+  if(!NUVEM.ativa || !NUVEM.ref) return;
+  const ts = DB.atualizadoEm, json = JSON.stringify(DB);
+  NUVEM.ultimoEnvio = ts;
   try{
-    const json = JSON.stringify(DB);
-    if(temClaudeStorage){ await window.storage.set(KEY, json); }
-    else { localStorage.setItem(KEY, json); }
+    await NUVEM.ref.set(json);
+    atualizarStatusNuvem('🟢 Sincronizado');
   }catch(e){
-    if(!NUVEM.ativa) alert('❌ Não foi possível salvar localmente. Verifique se o navegador não está em modo anônimo.');
-  }
-  // envia para a nuvem (se ativa e não for um eco de atualização remota)
-  if(NUVEM.ativa && NUVEM.ref && !NUVEM.aplicandoRemoto){
-    NUVEM.ultimoEnvio = DB.atualizadoEm;
-    try{
-      atualizarStatusNuvem('🟡 Enviando…');
-      await NUVEM.ref.set(JSON.stringify(DB));
-      atualizarStatusNuvem('🟢 Sincronizado');
-    }catch(e){ atualizarStatusNuvem('🔴 Sem enviar (offline?)'); }
+    atualizarStatusNuvem('🔴 Sem enviar (offline?)');
+    clearTimeout(_envioTimer);
+    _envioTimer = setTimeout(enviarNuvem, 15000);   // tenta de novo sozinho
   }
 }
+// não deixa alteração pendente ao fechar/minimizar o app
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden' && _envioTimer) enviarNuvem(); });
+window.addEventListener('pagehide', ()=>{ if(_envioTimer) enviarNuvem(); });
 
 /* ================= CONFIGURAÇÃO DA NUVEM ================= */
 // Calcula o tamanho aproximado dos dados e detalha o que ocupa espaço
@@ -535,7 +619,7 @@ function fmtBytes(b){
 // Conta fotos e espaço de OS mais antigas que X meses
 function fotosAntigas(meses){
   const limite = new Date(); limite.setMonth(limite.getMonth()-meses);
-  const limiteISO = limite.toISOString().slice(0,10);
+  const limiteISO = isoLocal(limite);
   let qtdOS=0, qtdFotos=0, bytes=0;
   (DB.ordens||[]).forEach(o=>{
     const ref = o.dataConclusao || o.dataEntrada || '';
@@ -642,95 +726,6 @@ function menuNuvem(){
     <button class="btn" onclick="closeModal()">Fechar</button>
   </div>`);
 }
-async function conectarNuvem(){
-  const senha = document.getElementById('nv-senha').value.trim();
-  const fbTxt = document.getElementById('nv-fb').value.trim();
-  if(!senha) return alert('Defina a senha única da loja.');
-  if(!fbTxt) return alert('Cole a configuração do Firebase.');
-  let firebaseCfg;
-  try{
-    let s = fbTxt.replace(/^[\s\S]*?\{/, '{').replace(/\}[^}]*$/, '}');
-    try{ firebaseCfg = JSON.parse(s); }
-    catch(_){
-      s = s.replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":')
-           .replace(/'/g, '"')
-           .replace(/,(\s*[}\]])/g, '$1');
-      firebaseCfg = JSON.parse(s);
-    }
-  }catch(e){
-    return alert('Não consegui ler a configuração do Firebase. Cole o conteúdo entre { } do painel do Firebase.');
-  }
-  if(!firebaseCfg.databaseURL) return alert('A configuração precisa conter "databaseURL". Ative o Realtime Database no Firebase e copie a config novamente.');
-  if(typeof firebase === 'undefined') return alert('O componente do Firebase não carregou. Verifique sua conexão com a internet e recarregue a página.');
-
-  const lojaId = senha.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-  salvarCloudCfg({ lojaId, firebase: firebaseCfg });
-
-  // reinicia o app do firebase com a nova config
-  try{ if(firebase.apps.length){ await firebase.app().delete(); } }catch(e){}
-  NUVEM = { ativa:false, ref:null, db:null, aplicandoRemoto:false, ultimoEnvio:0 };
-
-  try{
-    firebase.initializeApp(firebaseCfg);
-    NUVEM.db = firebase.database();
-    NUVEM.ref = NUVEM.db.ref('lojas/' + lojaId + '/dados');
-  }catch(e){
-    return alert('Erro ao iniciar o Firebase:\n\n'+(e.message||e)+'\n\nConfira se a config está completa.');
-  }
-
-  // Testa leitura/escrita de verdade, capturando o erro exato do Firebase
-  try{
-    atualizarStatusNuvem('🟡 Testando conexão…');
-    const snap = await NUVEM.ref.get();
-    // conexão OK — agora liga a escuta em tempo real
-    NUVEM.ativa = true;
-    NUVEM.ref.on('value', snap2 => {
-      const val = snap2.val();
-      if(!val) return;
-      let remoto; try{ remoto = JSON.parse(val); }catch(e){ return; }
-      aplicarRemoto(remoto);
-    }, err => atualizarStatusNuvem('🔴 Erro'));
-
-    closeModal();
-    if(!snap.exists() && (DB.ordens.length || DB.clientes.length)){
-      await save();
-      alert('✔ Conectado! Os dados deste aparelho foram enviados para a nuvem.\n\nUse a MESMA senha e config nos outros aparelhos.');
-    } else {
-      await save(); // garante que este aparelho fica alinhado
-      alert('✔ Conectado à nuvem! Este aparelho está sincronizado.\n\nUse a MESMA senha e config nos outros aparelhos.');
-    }
-    render();
-  }catch(e){
-    const msg = String(e.message||e);
-    NUVEM.ativa = false;
-    atualizarStatusNuvem('🔴 Falha');
-    if(/permission|denied|PERMISSION/i.test(msg)){
-      alert('🔒 O Firebase RECUSOU o acesso (permissão negada).\n\n'+
-        'Isso quase sempre é a REGRA do banco. Solução:\n\n'+
-        '1. No Firebase → Realtime Database → aba "Regras"\n'+
-        '2. Coloque exatamente:\n\n'+
-        '{\n  "rules": {\n    ".read": true,\n    ".write": true\n  }\n}\n\n'+
-        '3. Clique em Publicar e tente conectar de novo.\n\n'+
-        '(Depois de tudo funcionar, veja a Parte 5 do guia para deixar seguro.)');
-    } else if(/network|offline|unavailable|timeout/i.test(msg)){
-      alert('🌐 Sem conexão com o Firebase.\n\nVerifique sua internet e se o "databaseURL" está correto:\n'+firebaseCfg.databaseURL);
-    } else {
-      alert('Não foi possível conectar. Erro do Firebase:\n\n'+msg+'\n\n'+
-        'Verifique se o Realtime Database foi ATIVADO (Parte 2 do guia) e se a região do databaseURL está certa.');
-    }
-  }
-}
-async function desconectarNuvem(){
-  if(!confirm('Desconectar este aparelho da nuvem? Os dados continuam salvos aqui, mas param de sincronizar.')) return;
-  try{ if(NUVEM.ref) NUVEM.ref.off(); }catch(e){}
-  localStorage.removeItem(CFG_KEY);
-  NUVEM = { ativa:false, ref:null, db:null, aplicandoRemoto:false, ultimoEnvio:0 };
-  atualizarStatusNuvem('');
-  closeModal(); render();
-  alert('Aparelho desconectado da nuvem.');
-}
-
-/* ================= MODO CELULAR ================= */
 function toggleMobile(){
   // Em celular real (tela estreita), o layout já é otimizado — o "modo celular" é só para PC
   if(window.innerWidth <= 600){
@@ -766,9 +761,10 @@ function menuDrive(){
   <div class="actions"><button class="btn sec" onclick="closeModal()">Fechar</button></div>`);
 }
 function exportarBackup(prefixo){
-  DB.atualizadoEm = Date.now();
+  const copia = Object.assign({}, DB, {atualizadoEm: Date.now()});   // não mexe no relógio dos dados reais
+  try{ localStorage.setItem('tecservice-ultimo-backup', hoje()); }catch(e){}
   const empresa = (DB.config?.nomeEmpresa||'tecservice').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-  const blob = new Blob([JSON.stringify(DB, null, 2)], {type:'application/json'});
+  const blob = new Blob([JSON.stringify(copia)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `${prefixo||'backup'}-${empresa}-${hoje()}.json`;
@@ -811,7 +807,9 @@ function importarBackup(){
 /* ================= UTILITÁRIOS ================= */
 const fmt = v => (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const fdate = d => d ? new Date(d+'T12:00:00').toLocaleDateString('pt-BR') : '—';
-const hoje = () => new Date().toISOString().slice(0,10);
+function isoLocal(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+const hoje = () => isoLocal(new Date());
+const r2 = v => Math.round((Number(v)||0)*100)/100;   // arredonda centavos (evita 0,1+0,2=0,30000000000000004)
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cli = id => DB.clientes.find(c=>c.id===id);
@@ -853,7 +851,7 @@ function statusBadge(s){
 function pagStatus(o){
   if(o.status==='Não tem conserto') return 'Cancelado';
   if(o.formaPag==='Cortesia') return 'Cortesia';
-  const pago = Number(o.valorPago||0), total = Number(o.valorTotal||0);
+  const pago = r2(o.valorPago), total = r2(o.valorTotal);
   if(pago >= total && total > 0) return 'Pago';
   if(pago > 0) return 'Parcial';
   return 'Pendente';
@@ -864,7 +862,7 @@ function pagBadge(o){
   const icon = {'Pago':'✔ ','Parcial':'◐ ','Pendente':'● ','Cancelado':'🚫 ','Cortesia':'🎁 '};
   return `<span class="badge ${map[s]}">${icon[s]}${s}</span>`;
 }
-const saldoOS = o => Math.max(0, Number(o.valorTotal||0) - Number(o.valorPago||0));
+const saldoOS = o => r2(Math.max(0, r2(o.valorTotal) - r2(o.valorPago)));
 
 /* ================= NAVEGAÇÃO ================= */
 function go(t){
@@ -872,6 +870,8 @@ function go(t){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active', b.dataset.tab===t));
   render();
 }
+let _rbT = null;
+function renderBusca(){ clearTimeout(_rbT); _rbT = setTimeout(render, 220); }
 function render(){
   updateBrand();
   const app = document.getElementById('app');
@@ -1202,7 +1202,7 @@ function vDashboard(){
   const abertas = DB.ordens.filter(o=>o.status!=='Entregue' && o.status!=='Concluída').length;
   const prontas = DB.ordens.filter(o=>o.status==='Concluída').length;
   const baixo = DB.produtos.filter(p=>Number(p.qtd)<=Number(p.min||0)).length;
-  const recebido = DB.ordens.reduce((s,o)=>s+Number(o.valorPago||0),0);
+  const recebido = r2(DB.ordens.reduce((s,o)=>s+Number(o.valorPago||0),0));
   const aReceber = DB.ordens.filter(o=>o.status==='Concluída'||o.status==='Entregue')
     .reduce((s,o)=>s+saldoOS(o),0);
   const recentes = [...DB.ordens].sort((a,b)=>b.num-a.num).slice(0,8);
@@ -1280,7 +1280,7 @@ function vClientes(){
   const list = DB.clientes.filter(c=>!q || c.nome.toLowerCase().includes(q) || (c.telefone||'').includes(q));
   return `
   <div class="spread">
-    <input id="busca-clientes" class="search" placeholder="🔍 Buscar cliente por nome ou telefone…" value="${esc(window._qc||'')}" oninput="window._qc=this.value;render()">
+    <input id="busca-clientes" class="search" placeholder="🔍 Buscar cliente por nome ou telefone…" value="${esc(window._qc||'')}" oninput="window._qc=this.value;renderBusca()">
     <div class="row">
       <button class="btn sec" onclick="importarClientes()">📥 Importar planilha</button>
       <button class="btn" onclick="formCliente()">+ Novo Cliente</button>
@@ -1487,9 +1487,9 @@ function mesesDesde(iso){
 // Clientes sem atendimento há X meses (e sem OS em andamento / equipamento parado na loja)
 function candidatosReativar(meses, mostrarContatados){
   const lim = new Date(); lim.setMonth(lim.getMonth()-meses);
-  const limISO = lim.toISOString().slice(0,10);
+  const limISO = isoLocal(lim);
   const corteContato = new Date(); corteContato.setDate(corteContato.getDate()-REATIVAR_OCULTAR_DIAS);
-  const corteContatoISO = corteContato.toISOString().slice(0,10);
+  const corteContatoISO = isoLocal(corteContato);
   const lista = []; let semFone = 0, jaContatados = 0;
   DB.clientes.forEach(c=>{
     if(c.naoContatar) return;
@@ -1535,7 +1535,7 @@ function vReativar(){
       <select style="width:auto" onchange="window._rvMeses=Number(this.value);render()">
         ${[1,2,3,6,9,12,18,24].map(m=>`<option value="${m}" ${meses===m?'selected':''}>Sem atendimento há ${m>=12&&m%12===0?(m/12)+' ano(s)':m+' meses'}</option>`).join('')}
       </select>
-      <input id="busca-reativar" class="search" placeholder="🔍 Buscar cliente…" value="${esc(window._rvQ||'')}" oninput="window._rvQ=this.value;render()">
+      <input id="busca-reativar" class="search" placeholder="🔍 Buscar cliente…" value="${esc(window._rvQ||'')}" oninput="window._rvQ=this.value;renderBusca()">
     </div>
     <button class="btn sec" onclick="editarMensagemReativar()">✏ Editar mensagem</button>
   </div>
@@ -1629,7 +1629,7 @@ function vEquip(){
   });
   return `
   <div class="spread">
-    <input id="busca-equip" class="search" placeholder="🔍 Buscar por tipo, marca, série ou cliente…" value="${esc(window._qe||'')}" oninput="window._qe=this.value;render()">
+    <input id="busca-equip" class="search" placeholder="🔍 Buscar por tipo, marca, série ou cliente…" value="${esc(window._qe||'')}" oninput="window._qe=this.value;renderBusca()">
     <button class="btn" onclick="formEquip()">+ Novo Equipamento</button>
   </div>
   <div class="card">
@@ -1697,7 +1697,7 @@ function vEstoque(){
   const totVenda = list.reduce((s,p)=>s+Number(p.qtd)*Number(p.venda),0);
   return `
   <div class="spread">
-    <input id="busca-produto" class="search" placeholder="🔍 Buscar produto…" value="${esc(window._qp||'')}" oninput="window._qp=this.value;render()">
+    <input id="busca-produto" class="search" placeholder="🔍 Buscar produto…" value="${esc(window._qp||'')}" oninput="window._qp=this.value;renderBusca()">
     <button class="btn" onclick="formProd()">+ Novo Produto</button>
   </div>
   <div class="grid g3" style="margin-bottom:16px">
@@ -1719,7 +1719,7 @@ function vEstoque(){
       <td class="right"><b>${fmt(p.venda)}</b></td>
       <td class="right lucro">${margem}</td>
       <td class="right">
-        ${p.link?`<button class="btn sm" style="background:var(--blue)" onclick="window.open('${esc(p.link)}','_blank')" title="Abrir link de compra">🛒 Comprar</button>`:''}
+        ${p.link?`<button class="btn sm" style="background:var(--blue)" onclick="window.open(${esc(JSON.stringify(/^https?:\/\//i.test(p.link)?p.link:'https://'+p.link))},'_blank')" title="Abrir link de compra">🛒 Comprar</button>`:''}
         <button class="btn sec sm" onclick="ajusteQtd('${p.id}',1)">+1</button>
         <button class="btn sec sm" onclick="ajusteQtd('${p.id}',-1)">−1</button>
         <button class="btn sec sm" onclick="formProd('${p.id}')">Editar</button>
@@ -1772,7 +1772,7 @@ function vServicos(){
   const list = (DB.servicos||[]).filter(s=>!q || s.nome.toLowerCase().includes(q));
   return `
   <div class="spread">
-    <input id="busca-servico" class="search" placeholder="🔍 Buscar serviço…" value="${esc(window._qs||'')}" oninput="window._qs=this.value;render()">
+    <input id="busca-servico" class="search" placeholder="🔍 Buscar serviço…" value="${esc(window._qs||'')}" oninput="window._qs=this.value;renderBusca()">
     <button class="btn" onclick="formServico()">+ Novo Serviço</button>
   </div>
   <div class="card">
@@ -1850,18 +1850,20 @@ function vOS(){
   return `
   <div class="spread">
     <div class="row">
-      <input id="busca-os" class="search" placeholder="🔍 Nº da OS, cliente, defeito…" value="${esc(window._qo||'')}" oninput="window._qo=this.value;render()">
-      <select style="width:auto" onchange="window._fos=this.value;render()">
+      <input id="busca-os" class="search" placeholder="🔍 Nº da OS, cliente, defeito…" value="${esc(window._qo||'')}" oninput="window._qo=this.value;window._osLim=50;renderBusca()">
+      <select style="width:auto" onchange="window._fos=this.value;window._osLim=50;render()">
         ${['todas','Aberta','Em andamento','Aguardando peça','Concluída','Entregue','Desistência','Não tem conserto'].map(s=>`<option ${fs===s?'selected':''}>${s}</option>`).join('')}
       </select>
-      <select style="width:auto" onchange="window._fpag=this.value;render()">
+      <select style="width:auto" onchange="window._fpag=this.value;window._osLim=50;render()">
         <option ${fp==='todos'?'selected':''} value="todos">todos os pagamentos</option>
         ${['Pago','Parcial','Pendente'].map(s=>`<option ${fp===s?'selected':''}>${s}</option>`).join('')}
       </select>
     </div>
     <button class="btn amber" onclick="formOS()">+ Nova OS</button>
   </div>
-  <div class="card">${list.length ? tabelaOS(list) : '<div class="empty">Nenhuma ordem de serviço encontrada.</div>'}</div>`;
+  <div class="card">${list.length ? tabelaOS(list.slice(0, window._osLim||50)) : '<div class="empty">Nenhuma ordem de serviço encontrada.</div>'}
+    ${list.length > (window._osLim||50) ? `<div style="text-align:center;padding:14px"><button class="btn sec" onclick="window._osLim=(window._osLim||50)+50;render()">Mostrar mais (${list.length-(window._osLim||50)} restantes)</button></div>` : ''}
+  </div>`;
 }
 function formOS(id, preCliente){
   const o = id ? DB.ordens.find(x=>x.id===id) : { pecas:[], servicos:[], fotos:[] };
@@ -2274,10 +2276,10 @@ function renderPecas(){
 function calcDescontoOS(subtotal){
   const val = Number(document.getElementById('f-odesc')?.value)||0;
   const tipo = document.getElementById('f-odesctipo')?.value || 'reais';
-  let desc = tipo==='percent' ? subtotal*(val/100) : val;
+  let desc = r2(tipo==='percent' ? subtotal*(val/100) : val);
   if(desc < 0) desc = 0;
   if(desc > subtotal) desc = subtotal; // nunca deixa o total negativo
-  return { desconto:desc, tipo, valorInformado:val, total: subtotal - desc };
+  return { desconto:desc, tipo, valorInformado:val, total: r2(subtotal - desc) };
 }
 function togglePagamentoOS(){
   const st = document.getElementById('f-ostatus')?.value;
@@ -2322,9 +2324,9 @@ function atualizarTaxaOS(){
 }
 function calcTotalOS(){
   const mao = Number(document.getElementById('f-omao')?.value)||0;
-  const pecas = window._pecasTmp.reduce((s,p)=>s+p.valor*p.qtd,0);
-  const servs = (window._servTmp||[]).reduce((s,x)=>s+x.valor,0);
-  const subtotal = mao+pecas+servs;
+  const pecas = r2(window._pecasTmp.reduce((s,p)=>s+p.valor*p.qtd,0));
+  const servs = r2((window._servTmp||[]).reduce((s,x)=>s+x.valor,0));
+  const subtotal = r2(mao+pecas+servs);
   const d = calcDescontoOS(subtotal);
   const total = d.total;
   const sub = document.getElementById('os-subtotal');
@@ -2373,9 +2375,9 @@ async function saveOS(id){
   let dataConclusao = f('f-oconc');
   if((status==='Concluída'||status==='Entregue') && !dataConclusao) dataConclusao = hoje();
   const mao = Number(f('f-omao'))||0;
-  const pecasTotal = window._pecasTmp.reduce((s,p)=>s+p.valor*p.qtd,0);
-  const servsTotal = (window._servTmp||[]).reduce((s,x)=>s+x.valor,0);
-  const subtotal = mao + pecasTotal + servsTotal;
+  const pecasTotal = r2(window._pecasTmp.reduce((s,p)=>s+p.valor*p.qtd,0));
+  const servsTotal = r2((window._servTmp||[]).reduce((s,x)=>s+x.valor,0));
+  const subtotal = r2(mao + pecasTotal + servsTotal);
   const d = calcDescontoOS(subtotal);
   const data = {
     clienteId:f('f-ocli'), equipId, defeito, voltagem, servico:f('f-oserv'),
@@ -2419,7 +2421,7 @@ async function saveOS(id){
   const novoValor = pagoAgora - pagoAntes;
 
   if(id){ Object.assign(DB.ordens.find(x=>x.id===id), data); }
-  else { DB.ordens.push({id:uid(), num:DB.seqOS++, ...data}); }
+  else { garantirSeqOS(); DB.ordens.push({id:uid(), num:DB.seqOS++, ...data}); }
   const osAtual = id ? DB.ordens.find(x=>x.id===id) : DB.ordens[DB.ordens.length-1];
   const ehNova = !id;
 
@@ -2483,7 +2485,7 @@ function gerarLembretesRetorno(o){
     dt.setMonth(dt.getMonth() + meses);
     DB.lembretes.push({
       id: uid(), osId:o.id, clienteId:o.clienteId, equipId:o.equipId,
-      servico: s.nome, data: dt.toISOString().slice(0,10),
+      servico: s.nome, data: isoLocal(dt),
       criadoEm: hoje(), concluido:false
     });
   });
@@ -2938,7 +2940,7 @@ function abrirImpressao(o, qrImg, modo){
 /* ================= FINANCEIRO ================= */
 function periodoDatas(p){
   const h = new Date(); h.setHours(12,0,0,0);
-  const iso = d => d.toISOString().slice(0,10);
+  const iso = d => isoLocal(d);
   if(p==='hoje') return [iso(h), iso(h)];
   if(p==='mes'){ const i=new Date(h.getFullYear(),h.getMonth(),1); return [iso(i), iso(h)]; }
   if(p==='ano'){ const i=new Date(h.getFullYear(),0,1); return [iso(i), iso(h)]; }
@@ -3135,7 +3137,7 @@ function toggleModoParcela(){
 function addMesesISO(dataISO, meses){
   const d = new Date(dataISO+'T12:00:00');
   d.setMonth(d.getMonth()+meses);
-  return d.toISOString().slice(0,10);
+  return isoLocal(d);
 }
 function previewParcelas(){
   const n = Math.max(2, Number(document.getElementById('fg-nparc').value)||2);
@@ -3420,7 +3422,7 @@ function secAnotacoes(){
   return `
   <div class="card">
     <div class="spread" style="margin-bottom:10px">
-      <input id="busca-agenda" class="search" placeholder="🔍 Buscar por nome, celular, endereço…" value="${esc(window._qag||'')}" oninput="window._qag=this.value;render()">
+      <input id="busca-agenda" class="search" placeholder="🔍 Buscar por nome, celular, endereço…" value="${esc(window._qag||'')}" oninput="window._qag=this.value;renderBusca()">
     </div>
     <h2>📒 Anotações (${lista.length})</h2>
     <p class="hint" style="margin-bottom:8px">Anotações livres — contatos, fornecedores, recados.</p>
@@ -3482,7 +3484,7 @@ function vGarantia(){
   <div class="card">
     <h2>Consultar garantia de serviço</h2>
     <p class="hint" style="margin-bottom:10px">Busque pelo número de série, marca, modelo, nome do cliente ou nº da OS para verificar se o serviço ainda está na garantia.</p>
-    <input id="busca-garantia" class="search" style="max-width:460px" placeholder="🔍 Ex.: S/N ABC123, Dell, João, OS-0003…" value="${esc(window._qg||'')}" oninput="window._qg=this.value;render()">
+    <input id="busca-garantia" class="search" style="max-width:460px" placeholder="🔍 Ex.: S/N ABC123, Dell, João, OS-0003…" value="${esc(window._qg||'')}" oninput="window._qg=this.value;renderBusca()">
   </div>
 
   <div class="card">
@@ -4016,7 +4018,7 @@ function qrDataURL(payload, cb){
 /* ================= INICIALIZAÇÃO ================= */
 document.getElementById('hoje').textContent = new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 // Versão do programa — serve para conferir se a versão publicada é a mais recente (evita confusão com cache)
-const VERSAO_APP = 'v09.10.26-b';
+const VERSAO_APP = 'v03.12.26-melhorias';
 document.getElementById('versao-app').textContent = '· ' + VERSAO_APP;
 
 // Restaura preferência de visualização (só simula no PC; celular já é responsivo)
@@ -4073,28 +4075,11 @@ try{
     // Limpa caches antigos do app
     if(window.caches){
       caches.keys().then(nomes=>{
-        nomes.forEach(n=>{ if(n.startsWith('tecservice-') && n!=='tecservice-v3') caches.delete(n); });
+        nomes.forEach(n=>{ if(n.startsWith('tecservice-') && n!=='tecservice-v4') caches.delete(n); });
       }).catch(()=>{});
     }
-    const swCode = `
-      const CACHE='tecservice-v3';
-      self.addEventListener('install', e=>{ self.skipWaiting(); });
-      self.addEventListener('activate', e=>{ e.waitUntil(self.clients.claim()); });
-      self.addEventListener('fetch', e=>{
-        // A página principal SEMPRE vem da rede quando possível (evita versão velha em cache).
-        // O cache serve só de reserva quando estiver offline.
-        e.respondWith(
-          fetch(e.request).then(res=>{
-            if(e.request.method==='GET' && res.ok){
-              const clone=res.clone();
-              caches.open(CACHE).then(c=>c.put(e.request, clone));
-            }
-            return res;
-          }).catch(()=> caches.match(e.request))
-        );
-      });`;
-    const swUrl = URL.createObjectURL(new Blob([swCode], {type:'text/javascript'}));
-    navigator.serviceWorker.register(swUrl).catch(()=>{ /* ok em file:// */ });
+    // sw.js precisa estar na mesma pasta do index.html (veja o arquivo sw.js que acompanha)
+    navigator.serviceWorker.register('sw.js').catch(()=>{ /* sem sw.js ou em file:// — o app segue normal */ });
   }
 })();
 
