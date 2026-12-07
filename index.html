@@ -205,6 +205,7 @@
   <button data-tab="agenda" onclick="go('agenda')">Agenda</button>
   <button data-tab="os" onclick="go('os')">Ordens de Serviço</button>
   <button onclick="menuOrcamento()" style="color:var(--amber);font-weight:700">📝 Orçamento</button>
+  <button onclick="menuRetornoGarantia()" style="color:#7fe0a8;font-weight:700">🛡 Retorno em garantia</button>
   <button data-tab="clientes" onclick="go('clientes')">Clientes</button>
   <button data-tab="reativar" onclick="go('reativar')">Reativar</button>
   <button data-tab="equipamentos" onclick="go('equipamentos')">Equipamentos</button>
@@ -852,6 +853,7 @@ function statusBadge(s){
 function pagStatus(o){
   if(o.status==='Não tem conserto') return 'Cancelado';
   if(o.formaPag==='Cortesia') return 'Cortesia';
+  if(o.retornoGarantia && o.garantiaCoberta!==false && Number(o.valorTotal||0)===0) return 'Garantia';
   const pago = r2(o.valorPago), total = r2(o.valorTotal);
   if(pago >= total && total > 0) return 'Pago';
   if(pago > 0) return 'Parcial';
@@ -859,8 +861,8 @@ function pagStatus(o){
 }
 function pagBadge(o){
   const s = pagStatus(o);
-  const map = {'Pago':'b-pago','Parcial':'b-parcial','Pendente':'b-pendente','Cancelado':'b-desistencia','Cortesia':'b-cortesia'};
-  const icon = {'Pago':'✔ ','Parcial':'◐ ','Pendente':'● ','Cancelado':'🚫 ','Cortesia':'🎁 '};
+  const map = {'Pago':'b-pago','Parcial':'b-parcial','Pendente':'b-pendente','Cancelado':'b-desistencia','Cortesia':'b-cortesia','Garantia':'b-garantia'};
+  const icon = {'Pago':'✔ ','Parcial':'◐ ','Pendente':'● ','Cancelado':'🚫 ','Cortesia':'🎁 ','Garantia':'🛡 '};
   return `<span class="badge ${map[s]}">${icon[s]}${s}</span>`;
 }
 const saldoOS = o => r2(Math.max(0, r2(o.valorTotal) - r2(o.valorPago)));
@@ -1653,7 +1655,7 @@ function vEquip(){
   </div>`;
 }
 function ultimaGarantia(equipId){
-  const concl = DB.ordens.filter(o=>o.equipId===equipId && (o.status==='Concluída'||o.status==='Entregue') && o.dataConclusao)
+  const concl = DB.ordens.filter(o=>o.equipId===equipId && (o.status==='Concluída'||o.status==='Entregue') && o.dataConclusao && (!o.retornoGarantia || Number(o.garantiaDias)>0))
     .sort((a,b)=>b.dataConclusao.localeCompare(a.dataConclusao));
   return concl.length ? garantiaInfo(concl[0]) : null;
 }
@@ -1874,6 +1876,10 @@ function formOS(id, preCliente){
   window._fotosTmp = JSON.parse(JSON.stringify(o.fotos||[]));
   const cliSel = o.clienteId || preCliente || '';
   openModal(`<h3>${id ? 'Editar '+osNum(o.num) : 'Nova Ordem de Serviço'}</h3>
+  ${o.retornoGarantia ? `<div style="background:var(--green-soft);border-left:4px solid var(--green);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:13px">
+    🛡 <b>Retorno em garantia</b> da ${osNum(o.retornoGarantiaNum)}
+    <label style="display:flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-weight:600;margin-top:6px;cursor:pointer"><input type="checkbox" id="f-ogarcob" style="width:auto" ${o.garantiaCoberta!==false?'checked':''} onchange="toggleGarantiaCob()"> Coberto pela garantia (não cobrar o cliente)</label>
+    <div class="hint">Peças e serviços lançados abaixo baixam o estoque normalmente, mas o total cobrado fica R$ 0,00. Desmarque se o defeito não for coberto (mau uso, outro problema).</div></div>` : ''}
   <div class="grid g2">
     <div style="grid-column:1/-1"><label>Cliente *</label>
       <div style="position:relative">
@@ -2038,6 +2044,11 @@ function formOS(id, preCliente){
   togglePagamentoOS();
   atualizarTaxaOS();
   atualizarPermutaCredito('f');
+  toggleGarantiaCob();
+}
+function toggleGarantiaCob(){
+  const cb = document.getElementById('f-ogarcob'); if(!cb) return;
+  const box = document.getElementById('box-pagamento'); if(box && cb.checked) box.style.display = 'none';
 }
 function buscarClienteVivo(){
   const inp = document.getElementById('f-ocli-busca');
@@ -2403,6 +2414,16 @@ async function saveOS(id){
   if(semPagamento){
     data.valorPago = 0; data.formaPag = '—'; data.dataPag = '';
   }
+  // Retorno em garantia: se coberto, não cobra (guarda o valor só como referência)
+  const _orig = id ? DB.ordens.find(x=>x.id===id) : null;
+  if(_orig && _orig.retornoGarantia){
+    const cb = document.getElementById('f-ogarcob');
+    const coberta = cb ? cb.checked : _orig.garantiaCoberta!==false;
+    data.garantiaCoberta = coberta;
+    data.valorReferencia = coberta ? data.valorTotal : 0;
+    if(coberta){ data.valorTotal = 0; data.valorPago = 0; data.formaPag = 'Garantia'; data.dataPag = ''; }
+    else if(data.formaPag==='Garantia'){ data.formaPag = 'Dinheiro'; }
+  }
   // Cortesia: serviço oferecido de graça — quita a OS mas não conta como receita
   if(data.formaPag==='Cortesia'){
     data.valorPago = data.valorTotal;
@@ -2419,7 +2440,7 @@ async function saveOS(id){
   }
   // detecta se houve NOVO pagamento (parcial ou total) ao salvar pela ficha da OS
   const pagoAntes = id ? Number((DB.ordens.find(x=>x.id===id)||{}).valorPago||0) : 0;
-  const pagoAgora = (semPagamento || data.formaPag==='Cortesia') ? 0 : (Number(f('f-opago'))||0);
+  const pagoAgora = (semPagamento || data.formaPag==='Cortesia' || data.formaPag==='Garantia') ? 0 : (Number(f('f-opago'))||0);
   const novoValor = pagoAgora - pagoAntes;
 
   if(id){ Object.assign(DB.ordens.find(x=>x.id===id), data); }
@@ -2535,6 +2556,7 @@ function verOS(id){
   const c = cli(o.clienteId), e = eqp(o.equipId);
   const g = garantiaInfo(o);
   openModal(`<h3><span class="os-tag">${osNum(o.num)}</span> &nbsp; ${statusBadge(o.status)}</h3>
+  ${o.retornoGarantia ? `<div style="background:var(--green-soft);color:var(--green);border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:8px">🛡 <b>Retorno em garantia</b> da ${osNum(o.retornoGarantiaNum)} — ${o.garantiaCoberta!==false?'coberto, sem cobrança':'fora da cobertura (cobrar normalmente)'}</div>` : ''}
   <div class="detail-line"><b>Cliente</b><span>${esc(c?.nome||'—')} · ${esc(c?.telefone||'')}</span></div>
   <div class="detail-line"><b>Equipamento</b><span>${esc(e?`${e.tipo} ${e.marca} ${e.modelo||''}`:'—')} ${e?.serie?'· S/N '+esc(e.serie):''}</span></div>
   <div class="detail-line"><b>Entrada</b><span>${fdate(o.dataEntrada)}</span></div>
@@ -2557,6 +2579,7 @@ function verOS(id){
   <div class="detail-line"><b>Mão de obra</b><span>${fmt(o.maoDeObra)}</span></div>
   ${Number(o.descontoValor)>0 ? `<div class="detail-line"><b>Desconto</b><span style="color:var(--green)">− ${fmt(o.descontoValor)}${o.descontoTipo==='percent'?` (${o.desconto}%)`:''}</span></div>` : ''}
   <div class="detail-line"><b>Total</b><span style="font-size:18px;font-weight:800">${fmt(o.valorTotal)}</span></div>
+  ${(o.retornoGarantia && o.garantiaCoberta!==false && Number(o.valorReferencia)>0) ? `<div class="hint" style="text-align:right">Valor de referência absorvido pela garantia: ${fmt(o.valorReferencia)}</div>` : ''}
   <div class="detail-line"><b>Pagamento</b><span>${pagBadge(o)} ${o.formaPag && o.formaPag!=='—' ? '· '+esc(o.formaPag) : ''} ${o.dataPag ? '· '+fdate(o.dataPag) : ''}</span></div>
   ${o.formaPag==='Permuta' && o.permutaDesc ? `<div class="detail-line"><b>Permuta</b><span style="text-align:right;max-width:60%">${esc(o.permutaDesc)}</span></div>` : ''}
   <div class="detail-line" style="border:none"><b>Valor pago / saldo</b><span>${fmt(o.valorPago||0)} pago
@@ -2564,6 +2587,7 @@ function verOS(id){
   ${o.orcEnviadoEm ? `<div class="hint" style="margin-top:6px">📝 Orçamento enviado ao cliente em ${new Date(o.orcEnviadoEm).toLocaleString('pt-BR')}${o.orcValidadeDias?` · válido por ${o.orcValidadeDias} dia(s)`:''}</div>` : ''}
   <div class="actions" style="flex-wrap:wrap">
     <button class="btn amber" onclick="abrirOrcamento('${o.id}')">📝 Orçamento rápido</button>
+    ${(g && g.valida && !o.retornoGarantia) ? `<button class="btn" style="background:var(--green)" onclick="abrirRetornoGarantia('${o.id}')">🛡 Retorno em garantia</button>` : ''}
     <button class="btn warn" onclick="delOS('${o.id}')">Excluir</button>
     <button class="btn" style="background:#25d366" onclick="enviarWhatsApp('${o.id}')">💬 Enviar orçamento (WhatsApp)</button>
     ${o.status!=='Não tem conserto' && saldoOS(o)>0 && Number(o.valorTotal)>0 ? `<button class="btn amber" onclick="receberPagamento('${o.id}')">💰 Receber pagamento</button>` : ''}
@@ -2736,7 +2760,8 @@ function salvarOrcamento(enviar){
   if(!feito) return alert('Descreva o que foi feito no equipamento.');
   const c = orcCalc();
   if(!O.servicos.length && !O.pecas.length && !(c.mao>0)) return alert('Adicione ao menos um serviço, peça ou o valor da mão de obra.');
-  if(c.total<=0) return alert('O total do orçamento está zerado. Confira os valores.');
+  const ehGarantiaCoberta = !!(o.retornoGarantia && o.garantiaCoberta!==false);
+  if(c.total<=0 && !ehGarantiaCoberta) return alert('O total do orçamento está zerado. Confira os valores.');
   // baixa/devolução de estoque pela diferença (mesma regra da OS)
   const delta = {};
   (o.pecas||[]).forEach(p=>{ if(p.prodId) delta[p.prodId]=(delta[p.prodId]||0)+p.qtd; });
@@ -2754,17 +2779,132 @@ function salvarOrcamento(enviar){
   o.orcCriadoEm = o.orcCriadoEm || hoje();
   o.orcAtualizadoEm = hoje();
   if(o.formaPag==='Cortesia') o.valorPago = o.valorTotal;
+  if(ehGarantiaCoberta){ o.valorReferencia = o.valorTotal; o.valorTotal = 0; o.valorPago = 0; o.formaPag = 'Garantia'; }
   if(enviar) o.orcEnviadoEm = Date.now();
   save();                       // sem "await": o WhatsApp precisa abrir no mesmo toque (senão o navegador bloqueia)
   closeModal(); render();
   if(enviar) enviarWhatsApp(o.id);
 }
+/* ================= RETORNO EM GARANTIA ================= */
+// Passo 1: achar o serviço anterior que ainda está na garantia
+function menuRetornoGarantia(){
+  openModal(`<h3>🛡 Retorno em garantia</h3>
+  <p class="hint" style="margin-bottom:8px">O cliente trouxe um equipamento já consertado aqui? Busque o serviço anterior para ver se a garantia ainda vale.</p>
+  <input id="rg-busca" class="search" style="width:100%" placeholder="🔍 Cliente, nº de série, marca, modelo ou nº da OS…" oninput="filtrarRetornoGarantia()">
+  <div id="rg-lista" style="max-height:52vh;overflow-y:auto;margin-top:8px"></div>
+  <div class="actions"><button class="btn sec" onclick="closeModal()">Fechar</button></div>`);
+  filtrarRetornoGarantia();
+  setTimeout(()=>document.getElementById('rg-busca')?.focus(), 100);
+}
+function filtrarRetornoGarantia(){
+  const q = (document.getElementById('rg-busca')?.value||'').toLowerCase();
+  let lista = DB.ordens.map(o=>({o, g:garantiaInfo(o)})).filter(x=>x.g && !x.o.retornoGarantia);
+  if(q) lista = lista.filter(({o})=>{
+    const c=cli(o.clienteId), e=eqp(o.equipId);
+    return [osNum(o.num), c?.nome, c?.telefone, e?.serie, e?.marca, e?.modelo, e?.tipo].join(' ').toLowerCase().includes(q);
+  });
+  else lista = lista.filter(x=>x.g.valida);          // sem busca: só as que ainda estão valendo
+  lista.sort((a,b)=> (b.g.valida-a.g.valida) || (a.g.valida ? a.g.dias-b.g.dias : b.g.dias-a.g.dias));
+  const box = document.getElementById('rg-lista'); if(!box) return;
+  box.innerHTML = lista.slice(0,30).map(({o,g})=>{
+    const c=cli(o.clienteId), e=eqp(o.equipId);
+    return `<div class="spread" style="margin:6px 0;padding:8px 12px;background:${g.valida?'var(--green-soft)':'var(--gray-soft)'};border-radius:8px">
+      <span><span class="os-tag">${osNum(o.num)}</span> <b>${esc(c?.nome||'—')}</b>
+        <div class="hint">${esc(e?`${e.tipo} ${e.marca} ${e.modelo||''}`:'—')} ${e?.serie?'· S/N '+esc(e.serie):''}</div>
+        <div class="hint">Serviço: ${esc((o.servico||o.defeito||'').slice(0,60))} · concluído em ${fdate(o.dataConclusao)}</div>
+        ${g.valida ? `<span class="badge b-garantia">✔ EM GARANTIA — ${g.dias} dia(s) restante(s)</span>` : `<span class="badge b-vencida">✖ Garantia vencida em ${g.fim.toLocaleDateString('pt-BR')}</span>`}</span>
+      ${g.valida ? `<button class="btn sm" style="background:var(--green)" onclick="abrirRetornoGarantia('${o.id}')">🛡 Abrir retorno</button>`
+                 : `<button class="btn sec sm" onclick="closeModal();formOS(null,'${o.clienteId}')">Nova OS (paga)</button>`}
+    </div>`;
+  }).join('') || `<div class="empty">${q?'Nenhum serviço anterior encontrado com esse termo.':'Nenhuma garantia válida no momento. Digite para buscar um cliente ou equipamento.'}</div>`;
+}
+// Passo 2: registrar o defeito apresentado
+function abrirRetornoGarantia(origId){
+  const o = DB.ordens.find(x=>x.id===origId); if(!o) return;
+  const g = garantiaInfo(o), c = cli(o.clienteId), e = eqp(o.equipId);
+  if(!g || !g.valida){
+    if(!confirm('A garantia desta OS está VENCIDA ou não se aplica.\n\nAbrir mesmo assim como retorno em garantia?')) return;
+  }
+  openModal(`<h3>🛡 Retorno em garantia</h3>
+  <div style="background:var(--green-soft);border-radius:8px;padding:10px;font-size:13px;margin-bottom:10px">
+    <b>${esc(c?.nome||'—')}</b> · ${esc(e?`${e.tipo} ${e.marca} ${e.modelo||''}`:'—')} ${e?.serie?'· S/N '+esc(e.serie):''}
+    <div class="hint">Serviço anterior: <b>${osNum(o.num)}</b> — ${esc(o.servico||o.defeito||'—')}</div>
+    <div class="hint">Concluído em ${fdate(o.dataConclusao)} · garantia de ${o.garantiaDias||0} dias ${g?(g.valida?`· <b style="color:var(--green)">restam ${g.dias} dia(s)</b>`:`· <b style="color:var(--red)">vencida em ${g.fim.toLocaleDateString('pt-BR')}</b>`):''}</div>
+  </div>
+  <label>Defeito apresentado agora *</label>
+  <textarea id="rg-defeito" rows="3" placeholder="Ex.: Voltou a travar / a mesma falha de antes"></textarea>
+  <div class="grid g2" style="margin-top:8px">
+    <div><label>Atendente que recebeu *</label>${selectFuncionario('rg-atend','', 'Atendente')}</div>
+    <div><label>Voltagem *</label><select id="rg-volt">${['','110V','220V','Bivolt'].map(v=>`<option value="${v}" ${o.voltagem===v?'selected':''}>${v||'— selecione —'}</option>`).join('')}</select></div>
+  </div>
+  <label style="display:flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-weight:600;margin-top:10px;cursor:pointer">
+    <input type="checkbox" id="rg-cob" style="width:auto" checked> Coberto pela garantia (não cobrar o cliente)</label>
+  <div class="hint">Desmarque se, ao avaliar, ficar claro que não é coberto (mau uso, outro defeito). Dá para mudar depois na OS.</div>
+  <div class="actions">
+    <button class="btn sec" onclick="closeModal()">Cancelar</button>
+    <button class="btn" style="background:var(--green)" onclick="salvarRetornoGarantia('${o.id}')">Registrar retorno</button>
+  </div>`);
+  setTimeout(()=>document.getElementById('rg-defeito')?.focus(), 100);
+}
+async function salvarRetornoGarantia(origId){
+  const o = DB.ordens.find(x=>x.id===origId); if(!o) return;
+  const defeito = document.getElementById('rg-defeito').value.trim();
+  const atendente = (document.getElementById('rg-atend')?.value||'').trim();
+  const voltagem = document.getElementById('rg-volt').value;
+  if(!defeito) return alert('Descreva o defeito apresentado.');
+  if(!atendente) return alert('Informe o atendente que recebeu o equipamento.');
+  if(!voltagem) return alert('⚡ Informe a VOLTAGEM do equipamento.');
+  const cob = document.getElementById('rg-cob').checked;
+  garantirSeqOS();
+  const nova = { id:uid(), num:DB.seqOS++, clienteId:o.clienteId, equipId:o.equipId, defeito, voltagem, servico:'',
+    dataEntrada:hoje(), status:'Aberta', dataConclusao:'', atendente, tecnico:'', checklist:[], checklistObs:'', fotos:[],
+    garantiaDias:0, maoDeObra:0, valorPago:0, formaPag: cob?'Garantia':'', dataPag:'', parcelas:null, permutaDesc:'',
+    pecas:[], servicos:[], desconto:0, descontoTipo:'reais', descontoValor:0, subtotal:0, valorTotal:0,
+    retornoGarantia:o.id, retornoGarantiaNum:o.num, garantiaCoberta:cob };
+  DB.ordens.push(nova);
+  await save(); closeModal(); render();
+  if(confirm(`Retorno ${osNum(nova.num)} registrado! ✔\n\nDeseja imprimir o Comprovante de Entrada para o cliente?`)) imprimirOS(nova.id,'entrada');
+  verOS(nova.id);
+}
+// Quadro na aba "Consultar Garantia": quanto a garantia está custando
+function cardRetornosGarantia(){
+  const lista = DB.ordens.filter(o=>o.retornoGarantia).sort((a,b)=>b.num-a.num);
+  if(!lista.length) return '<div class="card"><h2>🛡 Retornos em garantia</h2><div class="empty">Nenhum retorno em garantia registrado ainda.</div></div>';
+  const custo = o => r2((o.pecas||[]).reduce((t,p)=>t + (Number(prod(p.prodId)?.compra)||0)*p.qtd, 0));
+  const cobertas = lista.filter(o=>o.garantiaCoberta!==false);
+  const total = r2(cobertas.reduce((t,o)=>t+custo(o),0));
+  return `<div class="card"><h2>🛡 Retornos em garantia (${lista.length})</h2>
+    <div class="hint" style="margin-bottom:8px">Custo das peças usadas nos retornos cobertos pela garantia (preço de compra): <b>${fmt(total)}</b></div>
+    <table><thead><tr><th>OS</th><th>Origem</th><th>Cliente / Equipamento</th><th>Status</th><th class="right">Custo peças</th><th></th></tr></thead><tbody>
+    ${lista.slice(0,50).map(o=>{ const c=cli(o.clienteId), e=eqp(o.equipId); return `<tr>
+      <td><span class="os-tag">${osNum(o.num)}</span></td><td>${osNum(o.retornoGarantiaNum)}</td>
+      <td><b>${esc(c?.nome||'—')}</b><div class="hint">${esc(e?`${e.tipo} ${e.marca} ${e.modelo||''}`:'')}</div></td>
+      <td>${statusBadge(o.status)}${o.garantiaCoberta===false?' <span class="badge b-parcial">cobrada</span>':''}</td>
+      <td class="right">${o.garantiaCoberta===false?'—':fmt(custo(o))}</td>
+      <td class="right"><button class="btn sec sm" onclick="verOS('${o.id}')">Abrir</button></td></tr>`}).join('')}
+    </tbody></table></div>`;
+}
+// quando o status/pagamento da OS é recalculado, mantém o pagamento oculto nos retornos cobertos
+(function(){ const _tp = togglePagamentoOS; togglePagamentoOS = function(){ _tp.apply(this,arguments); toggleGarantiaCob(); }; })();
 function enviarWhatsApp(id){
   const o = DB.ordens.find(x=>x.id===id);
   const c = cli(o.clienteId), e = eqp(o.equipId);
   const cf = DB.config || {};
   const saldo = saldoOS(o);
   const empresa = nomeExibicao() || 'Assistência Técnica';
+
+  if(o.retornoGarantia && o.garantiaCoberta!==false){
+    let m = `*${empresa}*\nAtendimento em garantia — ${osNum(o.num)}\n━━━━━━━━━━━━━━\n`;
+    if(c) m += `Cliente: ${c.nome}\n`;
+    if(e) m += `Equipamento: ${e.tipo} ${e.marca} ${e.modelo||''}\n`;
+    if(o.defeito) m += `Defeito: ${o.defeito}\n`;
+    if(o.servico) m += `Serviço realizado: ${o.servico}\n`;
+    m += `\n🛡 Atendimento coberto pela garantia (ref. ${osNum(o.retornoGarantiaNum)}) — *sem custo*.`;
+    m += `\n\n${empresa}`; if(cf.telefone) m += `\n📞 ${cf.telefone}`;
+    let num = String(c?.telefone||'').replace(/\D/g,''); if(num && !num.startsWith('55')) num = '55'+num;
+    window.open(`${num?'https://wa.me/'+num:'https://wa.me/'}?text=${encodeURIComponent(m)}`, '_blank');
+    return;
+  }
 
   // monta o texto do orçamento (SEM o código PIX, que vai numa 2ª mensagem)
   let msg = `*${empresa}*\n`;
@@ -3016,7 +3156,7 @@ function abrirImpressao(o, qrImg, modo){
       <div>${cf.cnpj?'CNPJ/CPF: '+esc(cf.cnpj)+' · ':''}${esc([cf.telefone,cf.telefone2].filter(Boolean).join(' / '))} ${cf.email?'· '+esc(cf.email):''}</div>
     </div>
   </div>
-  <h1>${tipoDoc} <span class="tag">${osNum(o.num)}</span></h1>
+  <h1>${tipoDoc}${o.retornoGarantia?` — RETORNO EM GARANTIA (ref. ${osNum(o.retornoGarantiaNum)})`:''} <span class="tag">${osNum(o.num)}</span></h1>
   <table>
     <tr><th>Cliente</th><td>${esc(c?.nome||'')}</td><th>Telefone</th><td>${esc(c?.telefone||'')}</td></tr>
     <tr><th>Equipamento</th><td>${esc(e?`${e.tipo} ${e.marca} ${e.modelo||''}`:'')}</td><th>Nº Série</th><td>${esc(e?.serie||'')}</td></tr>
@@ -3691,7 +3831,7 @@ function vGarantia(){
         </tr>`}).join('')}
     </tbody></table>` : '<div class="empty">Nenhuma garantia vencendo nos próximos 15 dias. 👍</div>'}
   </div>`;
-  if(!q) return html;
+  if(!q) return html + cardRetornosGarantia();
   const results = DB.ordens.filter(o=>{
     const c=cli(o.clienteId), e=eqp(o.equipId);
     return [osNum(o.num), c?.nome, e?.serie, e?.marca, e?.modelo, e?.tipo].join(' ').toLowerCase().includes(q);
@@ -3709,11 +3849,11 @@ function vGarantia(){
         ? `<span class="badge b-garantia">✔ EM GARANTIA — ${g.dias} dia(s) restante(s)</span>`
         : `<span class="badge b-vencida">✖ Garantia vencida em ${g.fim.toLocaleDateString('pt-BR')}</span>`)
         : '<span class="hint">OS ainda não concluída</span>'}</td>
-      <td class="right"><button class="btn sec sm" onclick="verOS('${o.id}')">Ver OS</button></td>
+      <td class="right">${(g && g.valida && !o.retornoGarantia) ? `<button class="btn sm" style="background:var(--green)" onclick="abrirRetornoGarantia('${o.id}')">🛡 Retorno</button> ` : ''}<button class="btn sec sm" onclick="verOS('${o.id}')">Ver OS</button></td>
       </tr>`}).join('')}
   </tbody></table>`;
   html += '</div>';
-  return html;
+  return html + cardRetornosGarantia();
 }
 
 /* ================= CONFIGURAÇÕES / EMPRESA / PIX ================= */
@@ -4208,7 +4348,7 @@ function qrDataURL(payload, cb){
 /* ================= INICIALIZAÇÃO ================= */
 document.getElementById('hoje').textContent = new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 // Versão do programa — serve para conferir se a versão publicada é a mais recente (evita confusão com cache)
-const VERSAO_APP = 'v07.12.26-orcamento';
+const VERSAO_APP = 'v07.12.26-garantia';
 document.getElementById('versao-app').textContent = '· ' + VERSAO_APP;
 
 // Restaura preferência de visualização (só simula no PC; celular já é responsivo)
