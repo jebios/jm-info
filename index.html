@@ -204,6 +204,7 @@
   <button class="active" data-tab="dashboard" onclick="go('dashboard')">Painel</button>
   <button data-tab="agenda" onclick="go('agenda')">Agenda</button>
   <button data-tab="os" onclick="go('os')">Ordens de Serviço</button>
+  <button onclick="menuOrcamento()" style="color:var(--amber);font-weight:700">📝 Orçamento</button>
   <button data-tab="clientes" onclick="go('clientes')">Clientes</button>
   <button data-tab="reativar" onclick="go('reativar')">Reativar</button>
   <button data-tab="equipamentos" onclick="go('equipamentos')">Equipamentos</button>
@@ -1832,6 +1833,7 @@ function tabelaOS(list){
     <td>${pagBadge(o)}${pagStatus(o)==='Parcial'?`<div class="hint">falta ${fmt(saldo)}</div>`:''}</td>
     <td class="right"><b>${fmt(o.valorTotal)}</b></td>
     <td class="right">
+      <button class="btn amber sm" onclick="abrirOrcamento('${o.id}')" title="Orçamento rápido">📝</button>
       <button class="btn sec sm" onclick="verOS('${o.id}')">Abrir</button>
     </td></tr>`}).join('')}
   </tbody></table>`;
@@ -2559,7 +2561,9 @@ function verOS(id){
   ${o.formaPag==='Permuta' && o.permutaDesc ? `<div class="detail-line"><b>Permuta</b><span style="text-align:right;max-width:60%">${esc(o.permutaDesc)}</span></div>` : ''}
   <div class="detail-line" style="border:none"><b>Valor pago / saldo</b><span>${fmt(o.valorPago||0)} pago
     ${saldoOS(o)>0 ? `· <span style="color:var(--red);font-weight:700">falta ${fmt(saldoOS(o))}</span>` : ''}</span></div>
+  ${o.orcEnviadoEm ? `<div class="hint" style="margin-top:6px">📝 Orçamento enviado ao cliente em ${new Date(o.orcEnviadoEm).toLocaleString('pt-BR')}${o.orcValidadeDias?` · válido por ${o.orcValidadeDias} dia(s)`:''}</div>` : ''}
   <div class="actions" style="flex-wrap:wrap">
+    <button class="btn amber" onclick="abrirOrcamento('${o.id}')">📝 Orçamento rápido</button>
     <button class="btn warn" onclick="delOS('${o.id}')">Excluir</button>
     <button class="btn" style="background:#25d366" onclick="enviarWhatsApp('${o.id}')">💬 Enviar orçamento (WhatsApp)</button>
     ${o.status!=='Não tem conserto' && saldoOS(o)>0 && Number(o.valorTotal)>0 ? `<button class="btn amber" onclick="receberPagamento('${o.id}')">💰 Receber pagamento</button>` : ''}
@@ -2575,6 +2579,186 @@ function textoOpcoesPagamento(valor){
   if(!rCartao1x) return '';
   return `💵 À vista (Pix/Dinheiro): ${fmt(valor)}\n💳 No cartão: a partir de ${fmt(rCartao1x.comJuros)} (parcelamos em até 12x, consulte as condições)`;
 }
+/* ================= ORÇAMENTO RÁPIDO ================= */
+// Passo 1: escolher a OS do equipamento
+function menuOrcamento(){
+  openModal(`<h3>📝 Orçamento</h3>
+  <p class="hint" style="margin-bottom:8px">Escolha a OS do equipamento. Na tela seguinte você só informa o que foi feito e os valores.</p>
+  <input id="orc-busca" class="search" style="width:100%" placeholder="🔍 Nº da OS, cliente ou equipamento…" oninput="filtrarOrcPicker()">
+  <label style="display:flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-weight:400;font-size:12.5px;margin:8px 0">
+    <input type="checkbox" id="orc-todas" style="width:auto" onchange="filtrarOrcPicker()"> Incluir OS já concluídas/entregues
+  </label>
+  <div id="orc-lista" style="max-height:48vh;overflow-y:auto"></div>
+  <div class="actions"><button class="btn sec" onclick="closeModal()">Fechar</button><button class="btn" onclick="closeModal();formOS()">+ Nova OS</button></div>`);
+  filtrarOrcPicker();
+  setTimeout(()=>document.getElementById('orc-busca')?.focus(), 100);
+}
+function filtrarOrcPicker(){
+  const q = (document.getElementById('orc-busca')?.value||'').toLowerCase();
+  const todas = document.getElementById('orc-todas')?.checked;
+  const finais = ['Concluída','Entregue','Desistência','Não tem conserto'];
+  let lista = [...DB.ordens].filter(o=> todas || !finais.includes(o.status)).sort((a,b)=>b.num-a.num);
+  if(q) lista = lista.filter(o=>{
+    const c=cli(o.clienteId), e=eqp(o.equipId);
+    return [osNum(o.num), c?.nome, e?.tipo, e?.marca, e?.modelo, o.defeito].join(' ').toLowerCase().includes(q);
+  });
+  const total = lista.length;
+  const box = document.getElementById('orc-lista'); if(!box) return;
+  box.innerHTML = lista.slice(0,30).map(o=>{
+    const c=cli(o.clienteId), e=eqp(o.equipId);
+    return `<div class="spread" style="margin:6px 0;padding:8px 12px;background:var(--gray-soft);border-radius:8px">
+      <span><span class="os-tag">${osNum(o.num)}</span> <b>${esc(c?.nome||'—')}</b>
+        <div class="hint">${esc(e?`${e.tipo} ${e.marca} ${e.modelo||''}`:'—')} · ${esc(o.defeito||'')}</div></span>
+      <button class="btn amber sm" onclick="abrirOrcamento('${o.id}')">Orçamento</button>
+    </div>`;
+  }).join('') + (total>30 ? `<div class="hint" style="text-align:center">Mostrando 30 de ${total}. Use a busca para filtrar.</div>` : '')
+    || '<div class="empty">Nenhuma OS encontrada. Use "+ Nova OS" para receber o equipamento.</div>';
+}
+// Passo 2: tela de preenchimento
+function abrirOrcamento(id){
+  const o = DB.ordens.find(x=>x.id===id); if(!o) return;
+  window._orc = { id, servicos: JSON.parse(JSON.stringify(o.servicos||[])), pecas: JSON.parse(JSON.stringify(o.pecas||[])) };
+  const c = cli(o.clienteId), e = eqp(o.equipId);
+  openModal(`<h3>📝 Orçamento — <span class="os-tag">${osNum(o.num)}</span></h3>
+  <div style="background:var(--blue-soft);border-radius:8px;padding:10px;font-size:13px;margin-bottom:10px">
+    <b>${esc(c?.nome||'—')}</b> · ${esc(e?`${e.tipo} ${e.marca} ${e.modelo||''}`:'—')}
+    <div class="hint">Defeito relatado: ${esc(o.defeito||'—')}</div>
+  </div>
+  <label>O que foi feito no equipamento *</label>
+  <textarea id="orc-feito" rows="3" placeholder="Ex.: Limpeza interna, troca da pasta térmica e reinstalação do Windows">${esc(o.servico||'')}</textarea>
+
+  <div style="margin-top:12px">
+    <label>Serviços (do cadastro)</label>
+    <div class="row">
+      <select id="orc-svc" style="flex:1;min-width:170px"><option value="">— selecionar serviço —</option>
+        ${(DB.servicos||[]).map(s=>`<option value="${s.id}">${esc(s.nome)} — ${fmt(s.valor)}</option>`).join('')}</select>
+      <button class="btn green" onclick="orcAddSvc()">Adicionar</button>
+    </div>
+    <div id="orc-lista-svc"></div>
+  </div>
+
+  <div style="margin-top:12px">
+    <label>Peças do estoque (baixa automática ao salvar)</label>
+    <div class="row">
+      <select id="orc-peca" style="flex:1;min-width:170px"><option value="">— selecionar produto —</option>
+        ${DB.produtos.map(p=>`<option value="${p.id}">${esc(p.nome)} (${p.qtd} em estoque) — ${fmt(p.venda)}</option>`).join('')}</select>
+      <input id="orc-pqtd" type="number" min="1" value="1" style="width:76px">
+      <button class="btn green" onclick="orcAddPeca()">Adicionar</button>
+    </div>
+    <div id="orc-lista-pec"></div>
+  </div>
+
+  <div style="margin-top:12px;padding:10px;border:1px dashed var(--line);border-radius:8px">
+    <label>Item avulso (que não está no cadastro)</label>
+    <div class="row">
+      <input id="orc-ln-desc" style="flex:2;min-width:140px" placeholder="Descrição (ex.: Fonte 500W)">
+      <input id="orc-ln-valor" type="number" min="0" step="0.01" style="flex:1;min-width:90px" placeholder="Valor R$">
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn sec sm" onclick="orcAddAvulso('servicos')">＋ como serviço</button>
+      <button class="btn sec sm" onclick="orcAddAvulso('pecas')">＋ como peça</button>
+    </div>
+  </div>
+
+  <div class="grid g2" style="margin-top:12px">
+    <div><label>Mão de obra (R$)</label><input id="orc-mao" type="number" min="0" step="0.01" value="${o.maoDeObra??''}" oninput="orcRender()"></div>
+    <div><label>Garantia (dias)</label><input id="orc-gar" type="number" min="0" value="${o.garantiaDias??90}"></div>
+    <div><label>Desconto</label>
+      <div class="row" style="flex-wrap:nowrap"><input id="orc-desc" type="number" min="0" step="0.01" value="${o.desconto??''}" placeholder="0" oninput="orcRender()">
+      <select id="orc-desctipo" onchange="orcRender()" style="width:auto"><option value="reais" ${o.descontoTipo!=='percent'?'selected':''}>R$</option><option value="percent" ${o.descontoTipo==='percent'?'selected':''}>%</option></select></div></div>
+    <div><label>Orçamento válido por (dias)</label><input id="orc-val" type="number" min="0" value="${o.orcValidadeDias??7}"></div>
+  </div>
+  <label style="margin-top:8px">Observação para o cliente (opcional)</label>
+  <input id="orc-obs" value="${esc(o.orcObs||'')}" placeholder="Ex.: Prazo de 2 dias úteis após aprovação">
+
+  <div class="detail-line" style="margin-top:12px;border:none;color:var(--muted)"><span>Subtotal</span><span id="orc-subtotal" style="font-weight:600"></span></div>
+  <div id="orc-desc-info" style="text-align:right;font-size:12px;color:var(--green)"></div>
+  <div class="detail-line" style="border:none"><b>TOTAL do orçamento</b><span id="orc-total" style="font-size:20px;font-weight:800"></span></div>
+  <div class="actions" style="flex-wrap:wrap">
+    <button class="btn sec" onclick="closeModal()">Cancelar</button>
+    <button class="btn" onclick="salvarOrcamento(false)">💾 Salvar</button>
+    <button class="btn" style="background:#25d366" onclick="salvarOrcamento(true)">💬 Salvar e enviar no WhatsApp</button>
+  </div>`);
+  orcRender();
+}
+function orcCalc(){
+  const O = window._orc;
+  const mao = r2(document.getElementById('orc-mao')?.value);
+  const pec = r2(O.pecas.reduce((s,p)=>s+p.valor*p.qtd,0));
+  const srv = r2(O.servicos.reduce((s,x)=>s+x.valor,0));
+  const subtotal = r2(mao+pec+srv);
+  const val = Number(document.getElementById('orc-desc')?.value)||0;
+  const tipo = document.getElementById('orc-desctipo')?.value || 'reais';
+  let desc = r2(tipo==='percent' ? subtotal*(val/100) : val);
+  if(desc<0) desc=0; if(desc>subtotal) desc=subtotal;
+  return { mao, subtotal, val, tipo, desc, total: r2(subtotal-desc) };
+}
+function orcRender(){
+  const O = window._orc; if(!O) return;
+  const el1 = document.getElementById('orc-lista-svc'), el2 = document.getElementById('orc-lista-pec');
+  if(!el1||!el2) return;
+  el1.innerHTML = O.servicos.map((s,i)=>`<div class="peca-item"><span>🛠 ${esc(s.nome)}</span><span>${fmt(s.valor)} <button class="btn warn sm" onclick="orcRm('servicos',${i})">✕</button></span></div>`).join('');
+  el2.innerHTML = O.pecas.map((p,i)=>`<div class="peca-item"><span>${esc(p.nome)} × ${p.qtd}</span><span>${fmt(p.valor*p.qtd)} <button class="btn warn sm" onclick="orcRm('pecas',${i})">✕</button></span></div>`).join('');
+  const c = orcCalc();
+  document.getElementById('orc-subtotal').textContent = fmt(c.subtotal);
+  document.getElementById('orc-total').textContent = fmt(c.total);
+  document.getElementById('orc-desc-info').textContent = c.desc>0 ? `− ${fmt(c.desc)} de desconto${c.tipo==='percent'?` (${c.val}%)`:''}` : '';
+}
+function orcRm(tipo,i){ window._orc[tipo].splice(i,1); orcRender(); }
+function orcAddSvc(){
+  const sel = document.getElementById('orc-svc'); if(!sel.value) return;
+  const s = serv(sel.value); if(!s) return;
+  window._orc.servicos.push({servId:s.id, nome:s.nome, valor:Number(s.valor)||0});
+  sel.value=''; orcRender();
+}
+function orcAddPeca(){
+  const sel = document.getElementById('orc-peca'); if(!sel.value) return;
+  const q = Math.max(1, Number(document.getElementById('orc-pqtd').value)||1);
+  const p = prod(sel.value); if(!p) return;
+  const ex = window._orc.pecas.find(x=>x.prodId===p.id);
+  if(ex) ex.qtd += q; else window._orc.pecas.push({prodId:p.id, nome:p.nome, qtd:q, valor:Number(p.venda)||0});
+  sel.value=''; document.getElementById('orc-pqtd').value=1; orcRender();
+}
+function orcAddAvulso(tipo){
+  const d = document.getElementById('orc-ln-desc').value.trim();
+  const v = Number(document.getElementById('orc-ln-valor').value);
+  if(!d) return alert('Descreva o item.');
+  if(!(v>=0) || document.getElementById('orc-ln-valor').value==='') return alert('Informe o valor do item.');
+  if(tipo==='servicos') window._orc.servicos.push({servId:null, nome:d, valor:v});
+  else window._orc.pecas.push({prodId:null, nome:d, qtd:1, valor:v});
+  document.getElementById('orc-ln-desc').value=''; document.getElementById('orc-ln-valor').value='';
+  orcRender();
+}
+function salvarOrcamento(enviar){
+  const O = window._orc; if(!O) return;
+  const o = DB.ordens.find(x=>x.id===O.id); if(!o) return;
+  const feito = document.getElementById('orc-feito').value.trim();
+  if(!feito) return alert('Descreva o que foi feito no equipamento.');
+  const c = orcCalc();
+  if(!O.servicos.length && !O.pecas.length && !(c.mao>0)) return alert('Adicione ao menos um serviço, peça ou o valor da mão de obra.');
+  if(c.total<=0) return alert('O total do orçamento está zerado. Confira os valores.');
+  // baixa/devolução de estoque pela diferença (mesma regra da OS)
+  const delta = {};
+  (o.pecas||[]).forEach(p=>{ if(p.prodId) delta[p.prodId]=(delta[p.prodId]||0)+p.qtd; });
+  O.pecas.forEach(p=>{ if(p.prodId) delta[p.prodId]=(delta[p.prodId]||0)-p.qtd; });
+  for(const pid in delta){ const p = prod(pid); if(p) p.qtd = Math.max(0, Number(p.qtd)+delta[pid]); }
+  o.servico = feito;
+  o.servicos = JSON.parse(JSON.stringify(O.servicos));
+  o.pecas = JSON.parse(JSON.stringify(O.pecas));
+  o.maoDeObra = c.mao;
+  o.desconto = c.val; o.descontoTipo = c.tipo; o.descontoValor = c.desc;
+  o.subtotal = c.subtotal; o.valorTotal = c.total;
+  o.garantiaDias = Number(document.getElementById('orc-gar').value)||0;
+  o.orcValidadeDias = Number(document.getElementById('orc-val').value)||0;
+  o.orcObs = document.getElementById('orc-obs').value.trim();
+  o.orcCriadoEm = o.orcCriadoEm || hoje();
+  o.orcAtualizadoEm = hoje();
+  if(o.formaPag==='Cortesia') o.valorPago = o.valorTotal;
+  if(enviar) o.orcEnviadoEm = Date.now();
+  save();                       // sem "await": o WhatsApp precisa abrir no mesmo toque (senão o navegador bloqueia)
+  closeModal(); render();
+  if(enviar) enviarWhatsApp(o.id);
+}
 function enviarWhatsApp(id){
   const o = DB.ordens.find(x=>x.id===id);
   const c = cli(o.clienteId), e = eqp(o.equipId);
@@ -2589,6 +2773,7 @@ function enviarWhatsApp(id){
   if(c) msg += `Cliente: ${c.nome}\n`;
   if(e) msg += `Equipamento: ${e.tipo} ${e.marca} ${e.modelo||''}\n`;
   if(o.defeito) msg += `Defeito: ${o.defeito}\n`;
+  if(o.orcCriadoEm && o.servico) msg += `Serviço realizado: ${o.servico}\n`;
   msg += `\n`;
 
   const linhas = [];
@@ -2616,6 +2801,11 @@ function enviarWhatsApp(id){
     msg += `\n💠 *Pague com PIX* — vou enviar o código na próxima mensagem, é só tocar e copiar. 👇\n`;
     msg += `Recebedor: ${cf.pixNome||empresa}`;
     if(cf.pixBanco) msg += ` (${cf.pixBanco})`;
+  }
+  if(o.orcCriadoEm){
+    if(Number(o.garantiaDias)>0) msg += `\n🛡 Garantia do serviço: ${o.garantiaDias} dias`;
+    if(o.orcObs) msg += `\nObs.: ${o.orcObs}`;
+    if(Number(o.orcValidadeDias)>0) msg += `\n⏳ Orçamento válido por ${o.orcValidadeDias} dia(s).`;
   }
   msg += `\n\n${empresa}`;
   if(cf.telefone) msg += `\n📞 ${cf.telefone}`;
@@ -4018,7 +4208,7 @@ function qrDataURL(payload, cb){
 /* ================= INICIALIZAÇÃO ================= */
 document.getElementById('hoje').textContent = new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 // Versão do programa — serve para conferir se a versão publicada é a mais recente (evita confusão com cache)
-const VERSAO_APP = 'v03.12.26-melhorias';
+const VERSAO_APP = 'v07.12.26-orcamento';
 document.getElementById('versao-app').textContent = '· ' + VERSAO_APP;
 
 // Restaura preferência de visualização (só simula no PC; celular já é responsivo)
