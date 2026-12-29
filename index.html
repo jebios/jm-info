@@ -80,6 +80,31 @@
   nav button.active{color:var(--navy);border-bottom-color:var(--amber)}
   nav button:hover{color:var(--navy)}
   main{max-width:1180px;margin:0 auto;padding:22px 16px 60px}
+  /* ---------- menu lateral (só ícones; expande para mostrar os nomes) ---------- */
+  nav button .ic{width:22px;height:22px;flex:0 0 22px}
+  nav button .lb{display:none}
+  #menu-fundo{display:none}
+  body:not(.mobile){--side-w:62px;padding-left:var(--side-w);transition:padding-left .2s}
+  body:not(.mobile).menu-aberto{--side-w:232px}
+  body:not(.mobile) nav{position:fixed;left:0;top:0;bottom:0;width:var(--side-w);z-index:40;flex-direction:column;overflow-x:hidden;overflow-y:auto;padding:8px 8px;gap:2px;background:var(--navy);border:none;transition:width .2s;box-shadow:2px 0 12px rgba(0,0,0,.18)}
+  body:not(.mobile) nav button{display:flex;align-items:center;gap:14px;width:100%;padding:11px 13px;border:none;border-bottom:none;border-radius:10px;background:none;color:#b9c7d6;font-size:14px;font-weight:600;text-align:left;white-space:nowrap;flex:0 0 auto}
+  body:not(.mobile) nav button:hover{background:rgba(255,255,255,.09);color:#fff}
+  body:not(.mobile) nav button.active{background:rgba(255,255,255,.15);color:#fff;box-shadow:inset 3px 0 0 var(--amber)}
+  body:not(.mobile) nav button.nav-toggle{color:#fff;margin-bottom:6px;padding-bottom:13px;border-radius:10px 10px 0 0;border-bottom:1px solid rgba(255,255,255,.14)}
+  body:not(.mobile).menu-aberto nav button .lb{display:inline}
+  body.mobile nav .nav-toggle{display:none}
+  body.mobile nav button{display:flex;align-items:center;gap:6px}
+  body.mobile nav button .ic{width:17px;height:17px;flex-basis:17px}
+  body.mobile nav button .lb{display:inline}
+  @media(max-width:600px){
+    body:not(.mobile){--side-w:52px}
+    body:not(.mobile).menu-aberto{--side-w:52px}                      /* no celular o menu aberto fica POR CIMA do conteúdo */
+    body:not(.mobile) nav{padding:6px 5px}
+    body:not(.mobile) nav button{padding:12px 11px}
+    body:not(.mobile).menu-aberto nav{width:238px;box-shadow:6px 0 30px rgba(0,0,0,.45)}
+    body:not(.mobile).menu-aberto #menu-fundo{display:block;position:fixed;inset:0;background:rgba(10,20,30,.45);z-index:39}
+  }
+
 
   .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:16px}
   .card h2{font-size:16px;margin-bottom:14px;color:var(--navy)}
@@ -194,26 +219,29 @@
     <button class="btn amber sm" onclick="instalarApp()" title="Instalar como aplicativo no celular ou computador">⬇ Instalar App</button>
     <button class="btn sec sm" onclick="toggleMobile()" id="btn-mobile" title="Alternar entre visualização de celular e computador">📱 Modo Celular</button>
     <button class="btn sec sm" onclick="menuCalculadoraParcelas()" title="Calcular valor com juros por forma de parcelamento">🧮 Calculadora</button>
+    <button class="btn sec sm" onclick="menuTaxasMaquininha()" title="Alterar as taxas da maquininha">💳 Taxas</button>
     <button class="btn sec sm" onclick="go('config')" title="Dados da empresa, logomarca e PIX">⚙ Config</button>
     <button class="btn sec sm" onclick="menuNuvem()" title="Sincronização automática entre aparelhos">☁ Nuvem <span id="nuvem-status" style="font-size:11px"></span></button>
     <button class="btn sec sm" onclick="menuDrive()" title="Backup manual em arquivo">💾 Backup</button>
   </div>
 </header>
 
-<nav>
-  <button class="active" data-tab="dashboard" onclick="go('dashboard')">Painel</button>
-  <button data-tab="agenda" onclick="go('agenda')">Agenda</button>
-  <button data-tab="os" onclick="go('os')">Ordens de Serviço</button>
-  <button onclick="menuOrcamento()" style="color:var(--amber);font-weight:700">📝 Orçamento</button>
-  <button onclick="menuRetornoGarantia()" style="color:#7fe0a8;font-weight:700">🛡 Retorno em garantia</button>
-  <button data-tab="clientes" onclick="go('clientes')">Clientes</button>
-  <button data-tab="reativar" onclick="go('reativar')">Reativar</button>
-  <button data-tab="equipamentos" onclick="go('equipamentos')">Equipamentos</button>
-  <button data-tab="estoque" onclick="go('estoque')">Estoque</button>
-  <button data-tab="servicos" onclick="go('servicos')">Serviços</button>
-  <button data-tab="financeiro" onclick="go('financeiro')">Financeiro</button>
-  <button data-tab="garantia" onclick="go('garantia')">Consultar Garantia</button>
+<nav id="menu-lateral">
+  <button class="nav-toggle" onclick="toggleMenu()" title="Expandir / recolher menu" aria-label="Expandir ou recolher o menu"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg><span class="lb">Recolher menu</span></button>
+  <button class="active" data-tab="dashboard" onclick="go('dashboard')" title="Painel" aria-label="Painel"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg><span class="lb">Painel</span></button>
+  <button data-tab="agenda" onclick="go('agenda')" title="Agenda" aria-label="Agenda"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span class="lb">Agenda</span></button>
+  <button data-tab="os" onclick="go('os')" title="Ordens de Serviço" aria-label="Ordens de Serviço"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="15" y2="16"/></svg><span class="lb">Ordens de Serviço</span></button>
+  <button onclick="fecharMenuMobile();menuOrcamento()" title="Orçamento" aria-label="Orçamento" style="color:var(--amber)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span class="lb">Orçamento</span></button>
+  <button onclick="fecharMenuMobile();menuRetornoGarantia()" title="Retorno em garantia" aria-label="Retorno em garantia" style="color:#7fe0a8"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg><span class="lb">Retorno em garantia</span></button>
+  <button data-tab="clientes" onclick="go('clientes')" title="Clientes" aria-label="Clientes"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="lb">Clientes</span></button>
+  <button data-tab="reativar" onclick="go('reativar')" title="Reativar" aria-label="Reativar"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg><span class="lb">Reativar</span></button>
+  <button data-tab="equipamentos" onclick="go('equipamentos')" title="Equipamentos" aria-label="Equipamentos"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg><span class="lb">Equipamentos</span></button>
+  <button data-tab="estoque" onclick="go('estoque')" title="Estoque" aria-label="Estoque"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg><span class="lb">Estoque</span></button>
+  <button data-tab="servicos" onclick="go('servicos')" title="Serviços" aria-label="Serviços"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span class="lb">Serviços</span></button>
+  <button data-tab="financeiro" onclick="go('financeiro')" title="Financeiro" aria-label="Financeiro"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span class="lb">Financeiro</span></button>
+  <button data-tab="garantia" onclick="go('garantia')" title="Consultar Garantia" aria-label="Consultar Garantia"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="lb">Consultar Garantia</span></button>
 </nav>
+<div id="menu-fundo" onclick="toggleMenu()"></div>
 
 <main id="app"></main>
 
@@ -223,8 +251,16 @@
 /* ================= ESTADO E PERSISTÊNCIA ================= */
 let DB = { clientes:[], equipamentos:[], produtos:[], ordens:[], seqOS:1 };
 let tab = 'dashboard';
-const KEY = 'tecservice-db';
-const CFG_KEY = 'tecservice-cloud'; // guarda config do Firebase + senha neste aparelho
+/* ---- MODO TESTE: dados 100% separados dos reais e sem nuvem ----
+   Liga sozinho quando: o arquivo é aberto direto do computador (file://), roda em localhost,
+   o endereço tem ?teste, ou o nome do arquivo contém "teste" (ex.: teste.html).
+   Com ?teste=nuvem usa uma pasta de TESTE no Firebase (nunca a da loja). */
+const TESTE_NUVEM = /[?&]teste=nuvem/i.test(location.search);
+const MODO_TESTE = location.protocol==='file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
+                   || /[?&]teste(=|&|$)/i.test(location.search) || /teste/i.test((location.pathname.split('/').pop()||''));
+const PFX = MODO_TESTE ? 'TESTE-' : '';
+const KEY = PFX + 'tecservice-db';
+const CFG_KEY = PFX + 'tecservice-cloud'; // guarda config do Firebase + senha neste aparelho
 
 /* ---- CONFIGURAÇÃO FIXA (embutida) ---- */
 // Firebase gravado no programa: conecta sozinho ao abrir, sem precisar colar em cada aparelho.
@@ -256,19 +292,20 @@ function salvarCloudCfg(cfg){
 
 // Inicia a conexão com o Firebase se houver config salva neste aparelho
 async function iniciarNuvem(){
+  if(MODO_TESTE && !TESTE_NUVEM){ atualizarStatusNuvem('🧪 teste'); return false; }   // teste: nada vai para a nuvem real
   const cfg = cloudCfg();
   if(!cfg || !cfg.firebase || !cfg.firebase.apiKey) return false;
   if(typeof firebase === 'undefined'){ console.warn('SDK Firebase não carregou'); return false; }
   try{
     if(!firebase.apps.length) firebase.initializeApp(cfg.firebase);
     NUVEM.db = firebase.database();
-    const pasta = 'lojas/' + (cfg.lojaId || 'principal');
+    const pasta = 'lojas/' + (cfg.lojaId || 'principal') + (MODO_TESTE ? '-TESTE' : '');
     NUVEM.ref = NUVEM.db.ref(pasta + '/dados');
     NUVEM.aparelhosRef = NUVEM.db.ref(pasta + '/aparelhos');
     NUVEM.metaRef = NUVEM.db.ref(pasta + '/meta');
     NUVEM.db.ref('.info/serverTimeOffset').on('value', sn => {
       NUVEM.offset = Number(sn.val())||0;
-      try{ localStorage.setItem('tecservice-offset', String(NUVEM.offset)); }catch(e){}
+      try{ localStorage.setItem(PFX+'tecservice-offset', String(NUVEM.offset)); }catch(e){}
     });
     NUVEM.ativa = true;
     NUVEM.ref.on('value', snap => {
@@ -286,7 +323,7 @@ async function iniciarNuvem(){
 }
 
 /* ================= CONTROLE DE APARELHOS ================= */
-const APARELHO_KEY = 'tecservice-device-id';
+const APARELHO_KEY = PFX + 'tecservice-device-id';
 function idAparelho(){
   let id = null;
   try{ id = localStorage.getItem(APARELHO_KEY); }catch(e){}
@@ -322,7 +359,7 @@ async function registrarAparelho(){
       return;
     }
     let nomeGuardado = '';
-    try{ nomeGuardado = localStorage.getItem('tecservice-device-nome')||''; }catch(e){}
+    try{ nomeGuardado = localStorage.getItem(PFX+'tecservice-device-nome')||''; }catch(e){}
     const dados = {
       nome: atual.nome || nomeGuardado || nomeAparelhoAuto(),
       ua: navigator.userAgent||'',
@@ -400,7 +437,7 @@ async function renomearAparelho(id, nomeAtual){
   if(novo===null) return;
   try{
     await NUVEM.aparelhosRef.child(id).update({nome:novo.trim()||nomeAtual});
-    if(id===idAparelho()){ try{ localStorage.setItem('tecservice-device-nome', novo.trim()); }catch(e){} }
+    if(id===idAparelho()){ try{ localStorage.setItem(PFX+'tecservice-device-nome', novo.trim()); }catch(e){} }
   }catch(e){}
   menuAparelhos();
 }
@@ -445,7 +482,7 @@ function atualizarStatusNuvem(txt){
 function idbOpen(){
   return new Promise((res,rej)=>{
     if(!window.indexedDB) return rej(new Error('sem IndexedDB'));
-    const r = indexedDB.open('tecservice-idb', 1);
+    const r = indexedDB.open(PFX + 'tecservice-idb', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('kv');
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -539,10 +576,10 @@ async function checarHorarios(){
   alert('⏰ LEMBRETE DE ATENDIMENTO (dentro de 1 hora):\n\n'+linhas+'\n\nVeja na aba Agenda.');
 }
 function alertaLembretesRetorno(){
-  try{ if(localStorage.getItem('tecservice-alerta-retorno')===hoje()) return; }catch(e){}
+  try{ if(localStorage.getItem(PFX+'tecservice-alerta-retorno')===hoje()) return; }catch(e){}
   const ativos = (typeof lembretesAtivos==='function') ? lembretesAtivos(7) : [];
   if(!ativos.length) return;
-  try{ localStorage.setItem('tecservice-alerta-retorno', hoje()); }catch(e){}
+  try{ localStorage.setItem(PFX+'tecservice-alerta-retorno', hoje()); }catch(e){}
   const linhas = ativos.slice(0,10).map(l=>{
     const c = cli(l.clienteId);
     return `• ${c?.nome||'Cliente'} — ${l.servico}`;
@@ -551,12 +588,12 @@ function alertaLembretesRetorno(){
 }
 function alertaBackup(){
   try{
-    if(localStorage.getItem('tecservice-alerta-backup')===hoje()) return;
+    if(localStorage.getItem(PFX+'tecservice-alerta-backup')===hoje()) return;
     if(!(DB.ordens||[]).length && !(DB.clientes||[]).length) return;
-    const ult = localStorage.getItem('tecservice-ultimo-backup');
+    const ult = localStorage.getItem(PFX+'tecservice-ultimo-backup');
     const dias = ult ? -diasAte(ult) : null;
     if(dias!==null && dias<7) return;
-    localStorage.setItem('tecservice-alerta-backup', hoje());
+    localStorage.setItem(PFX+'tecservice-alerta-backup', hoje());
     const msg = ult ? `💾 Faz ${dias} dia(s) que você não baixa um backup.\n\nBaixar agora?`
                     : '💾 Você ainda não baixou nenhum backup neste aparelho.\n\nBaixar agora?';
     if(confirm(msg)) exportarBackup('backup');
@@ -564,10 +601,10 @@ function alertaBackup(){
 }
 function alertaContasVencendo(){
   // mostra o aviso no máximo uma vez por dia
-  try{ if(localStorage.getItem('tecservice-alerta-contas')===hoje()) return; }catch(e){}
+  try{ if(localStorage.getItem(PFX+'tecservice-alerta-contas')===hoje()) return; }catch(e){}
   const proximas = (typeof contasAPagar==='function') ? contasAPagar().filter(g=>{ const d=diasAte(g.vencimento); return d!==null && d<=7; }) : [];
   if(!proximas.length) return;
-  try{ localStorage.setItem('tecservice-alerta-contas', hoje()); }catch(e){}
+  try{ localStorage.setItem(PFX+'tecservice-alerta-contas', hoje()); }catch(e){}
   const linhas = proximas.map(g=>{
     const d = diasAte(g.vencimento);
     const q = d<0 ? `VENCIDA há ${Math.abs(d)}d` : d===0 ? 'vence HOJE' : `vence em ${d}d`;
@@ -580,11 +617,11 @@ let _envioTimer = null;
 // Hora "certa" (do servidor Firebase): evita que um aparelho com o relógio errado perca para outro
 function agoraSrv(){
   let off = NUVEM.offset;
-  if(off===undefined){ try{ off = Number(localStorage.getItem('tecservice-offset'))||0; }catch(e){ off = 0; } }
+  if(off===undefined){ try{ off = Number(localStorage.getItem(PFX+'tecservice-offset'))||0; }catch(e){ off = 0; } }
   return Date.now() + off;
 }
-function marcarPendente(v){ try{ if(v) localStorage.setItem('tecservice-pendente','1'); else localStorage.removeItem('tecservice-pendente'); }catch(e){} }
-function temPendente(){ try{ return !!_envioTimer || localStorage.getItem('tecservice-pendente')==='1'; }catch(e){ return !!_envioTimer; } }
+function marcarPendente(v){ try{ if(v) localStorage.setItem(PFX+'tecservice-pendente','1'); else localStorage.removeItem(PFX+'tecservice-pendente'); }catch(e){} }
+function temPendente(){ try{ return !!_envioTimer || localStorage.getItem(PFX+'tecservice-pendente')==='1'; }catch(e){ return !!_envioTimer; } }
 const COLECOES_DB = ['clientes','equipamentos','produtos','ordens','servicos','gastos','funcionarios','lembretes','agenda','horarios','creditos'];
 // Junta duas versões sem perder registros de nenhum lado (em caso de mesmo id, vale a versão deste aparelho)
 function mesclarDB(loc, rem){
@@ -789,7 +826,7 @@ function toggleMobile(){
   document.body.classList.toggle('mobile');
   const on = document.body.classList.contains('mobile');
   document.getElementById('btn-mobile').textContent = on ? '💻 Modo Computador' : '📱 Modo Celular';
-  try{ localStorage.setItem('tecservice-view', on?'mobile':'desktop'); }catch(e){}
+  try{ localStorage.setItem(PFX+'tecservice-view', on?'mobile':'desktop'); }catch(e){}
 }
 
 /* ================= BACKUP / GOOGLE DRIVE ================= */
@@ -816,7 +853,7 @@ function menuDrive(){
 }
 function exportarBackup(prefixo){
   const copia = Object.assign({}, DB, {atualizadoEm: Date.now()});   // não mexe no relógio dos dados reais
-  try{ localStorage.setItem('tecservice-ultimo-backup', hoje()); }catch(e){}
+  try{ localStorage.setItem(PFX+'tecservice-ultimo-backup', hoje()); }catch(e){}
   const empresa = (DB.config?.nomeEmpresa||'tecservice').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   const blob = new Blob([JSON.stringify(copia)], {type:'application/json'});
   const a = document.createElement('a');
@@ -921,7 +958,17 @@ function pagBadge(o){
 const saldoOS = o => r2(Math.max(0, r2(o.valorTotal) - r2(o.valorPago)));
 
 /* ================= NAVEGAÇÃO ================= */
+function atualizarIconeMenu(){
+  const t = document.querySelector('nav .nav-toggle .lb'); if(!t) return;
+  t.textContent = 'Recolher menu';
+}
+function toggleMenu(){
+  const on = document.body.classList.toggle('menu-aberto');
+  if(window.innerWidth > 600){ try{ localStorage.setItem(PFX+'tecservice-menu', on?'1':'0'); }catch(e){} }
+}
+function fecharMenuMobile(){ if(window.innerWidth <= 600) document.body.classList.remove('menu-aberto'); }
 function go(t){
+  fecharMenuMobile();
   tab = t;
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active', b.dataset.tab===t));
   render();
@@ -1116,6 +1163,130 @@ async function delCredito(creditoId){
 function historicoCreditoCliente(clienteId){
   return (DB.creditos||[]).filter(cr=>cr.clienteId===clienteId).sort((a,b)=>(b.data||'').localeCompare(a.data||''));
 }
+/* ================= PIX LIGADO / DESLIGADO ================= */
+function pixAtivo(){ return DB.config?.pixAtivo !== false; }
+function rotuloAVista(){ return pixAtivo() ? 'Pix/Dinheiro' : 'Dinheiro'; }
+// formas de pagamento oferecidas (sem "Pix" quando desligado; mantém se a OS já foi paga em Pix)
+function formasPag(atual, comTraco){
+  const l = [...(comTraco?['—']:[]), 'Dinheiro','Pix','Cartão de débito','Cartão de crédito','Transferência','Boleto','Permuta','Crédito do cliente','Cortesia','Outro'];
+  return l.filter(x => x!=='Pix' || pixAtivo() || atual==='Pix');
+}
+async function alternarPix(on){
+  capturarConfigDaTela();                 // não perde o que já foi digitado na tela
+  DB.config = DB.config || {};
+  DB.config.pixAtivo = !!on;
+  await save(); render();
+  toast(on ? '💠 PIX ativado' : '💠 PIX desativado em todo o sistema');
+}
+/* ================= TAXAS DA MAQUININHA (janela rápida) ================= */
+function menuTaxasMaquininha(){
+  const T = taxasAtuais();
+  openModal(`<h3>💳 Taxas da maquininha</h3>
+  <p class="hint" style="margin-bottom:10px">Informe a taxa que a maquininha/banco cobra. O sistema soma esse juro ao valor quando o cliente paga (aparece na calculadora, no recebimento e nos orçamentos).</p>
+  <div class="grid g2">
+    <div><label>${pixAtivo()?'PIX / Dinheiro':'Dinheiro'} (%)</label><input id="tx2-pix" type="number" min="0" step="0.01" value="${T.pixDinheiro}"></div>
+    <div><label>Cartão de débito (%)</label><input id="tx2-deb" type="number" min="0" step="0.01" value="${T.debito}"></div>
+  </div>
+  <label style="margin-top:12px;display:block">Cartão de crédito — taxa por parcelas (%)</label>
+  <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:6px">
+    ${T.credito.map((v,i)=>`<div><label style="font-size:11px">${i+1}x</label><input id="tx2-cred-${i+1}" type="number" min="0" step="0.01" value="${v}" style="padding:6px;font-size:13px"></div>`).join('')}
+  </div>
+  <div class="row" style="margin-top:12px;align-items:flex-end;gap:8px">
+    <div style="flex:1"><label>Somar / diminuir em TODAS as parcelas do crédito (pontos %)</label><input id="tx2-delta" type="number" step="0.01" placeholder="Ex.: 0,5 ou -0,3"></div>
+    <button class="btn sec" onclick="txAplicarDelta()">Aplicar</button>
+  </div>
+  <div class="actions"><button class="btn sec" onclick="closeModal()">Cancelar</button><button class="btn" onclick="salvarTaxasMaquininha()">💾 Salvar taxas</button></div>`);
+}
+function txAplicarDelta(){
+  const d = Number(document.getElementById('tx2-delta').value);
+  if(!d) return;
+  for(let i=1;i<=12;i++){ const el=document.getElementById('tx2-cred-'+i); el.value = Math.max(0, Math.round(((Number(el.value)||0)+d)*100)/100); }
+  document.getElementById('tx2-delta').value='';
+}
+async function salvarTaxasMaquininha(){
+  const val = id => Number(document.getElementById(id)?.value)||0;
+  const credito = []; for(let i=1;i<=12;i++) credito.push(val('tx2-cred-'+i));
+  const todas = [val('tx2-pix'), val('tx2-deb'), ...credito];
+  if(todas.some(v=>v<0 || v>50)) return alert('Confira as taxas: use valores entre 0 e 50%.');
+  capturarConfigDaTela();                    // se a tela de Config estiver aberta, não perde o que foi digitado
+  DB.config = DB.config || {};
+  DB.config.taxas = { pixDinheiro: val('tx2-pix'), debito: val('tx2-deb'), credito };
+  await save(); closeModal(); render();
+  toast('💳 Taxas da maquininha atualizadas');
+}
+
+/* ================= REAJUSTE DE PREÇOS DOS SERVIÇOS ================= */
+function menuReajusteServicos(){
+  const lista = DB.servicos||[];
+  if(!lista.length) return alert('Nenhum serviço cadastrado ainda.');
+  const ult = DB.ultimoReajuste;
+  openModal(`<h3>📈 Reajustar preços dos serviços</h3>
+  <p class="hint" style="margin-bottom:10px">Digite o percentual e confira o resultado antes de aplicar. OS e orçamentos já feitos não mudam — vale para os próximos.</p>
+  <div class="grid g2">
+    <div><label>Operação</label><select id="rj-tipo" onchange="rjAtualizar()"><option value="aumentar">Aumentar</option><option value="diminuir">Diminuir</option></select></div>
+    <div><label>Percentual (%)</label><input id="rj-pct" type="number" min="0" step="0.01" placeholder="Ex.: 15" oninput="rjAtualizar()"></div>
+    <div style="grid-column:1/-1"><label>Arredondar o novo valor</label>
+      <select id="rj-arr" onchange="rjAtualizar()"><option value="0">Sem arredondar (centavos)</option><option value="1">Para o real mais próximo (R$ 1,00)</option><option value="5">Para múltiplo de R$ 5,00</option><option value="10">Para múltiplo de R$ 10,00</option></select></div>
+  </div>
+  <div style="max-height:38vh;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:8px">
+    <table><thead><tr><th style="width:34px"><input type="checkbox" id="rj-todos" checked onchange="rjMarcarTodos(this.checked)" style="width:auto" title="Marcar/desmarcar todos"></th><th>Serviço</th><th class="right">Atual</th><th class="right">Novo</th></tr></thead><tbody>
+    ${lista.map(s=>`<tr><td><input type="checkbox" class="rj-chk" data-id="${s.id}" checked onchange="rjAtualizar()" style="width:auto"></td>
+      <td>${esc(s.nome)}</td><td class="right">${fmt(s.valor)}</td><td class="right rj-novo" data-id="${s.id}"></td></tr>`).join('')}
+    </tbody></table>
+  </div>
+  <div id="rj-resumo" style="margin-top:10px;font-size:13px"></div>
+  <div class="actions" style="flex-wrap:wrap">
+    <button class="btn sec" onclick="closeModal()">Cancelar</button>
+    ${ult ? `<button class="btn warn" onclick="desfazerReajuste()" title="Volta os preços do último reajuste (${esc(new Date(ult.em).toLocaleDateString('pt-BR'))}, ${ult.tipo==='aumentar'?'+':'−'}${ult.pct}%)">↩ Desfazer último reajuste</button>` : ''}
+    <button class="btn" id="rj-aplicar" onclick="aplicarReajuste()">Aplicar reajuste</button>
+  </div>`);
+  rjAtualizar();
+}
+function rjNovoValor(v){
+  const pct = Number(document.getElementById('rj-pct')?.value)||0;
+  const fator = document.getElementById('rj-tipo')?.value==='diminuir' ? 1 - pct/100 : 1 + pct/100;
+  const passo = Number(document.getElementById('rj-arr')?.value)||0;
+  let n = (Number(v)||0) * fator;
+  n = passo>0 ? Math.round(n/passo)*passo : r2(n);
+  return Math.max(0, r2(n));
+}
+function rjMarcarTodos(on){ document.querySelectorAll('.rj-chk').forEach(c=>c.checked=on); rjAtualizar(); }
+function rjAtualizar(){
+  const pct = Number(document.getElementById('rj-pct')?.value)||0;
+  let marcados=0, antes=0, depois=0;
+  document.querySelectorAll('.rj-novo').forEach(td=>{
+    const id=td.dataset.id, s=serv(id); if(!s) return;
+    const chk=document.querySelector(`.rj-chk[data-id="${id}"]`)?.checked;
+    if(!pct || !chk){ td.innerHTML = '<span class="hint">—</span>'; return; }
+    const n=rjNovoValor(s.valor); marcados++; antes+=Number(s.valor)||0; depois+=n;
+    td.innerHTML = `<b style="color:${n>=s.valor?'var(--green)':'var(--red)'}">${fmt(n)}</b>`;
+  });
+  const sel = document.querySelectorAll('.rj-chk:checked').length;
+  document.getElementById('rj-resumo').innerHTML = pct ? `<b>${sel}</b> serviço(s) selecionado(s) · soma dos preços: ${fmt(r2(antes))} → <b>${fmt(r2(depois))}</b>` : '<span class="hint">Digite o percentual para ver os novos valores.</span>';
+  const bt = document.getElementById('rj-aplicar'); if(bt) bt.disabled = !(pct>0 && sel>0);
+}
+async function aplicarReajuste(){
+  const pct = Number(document.getElementById('rj-pct').value)||0;
+  const tipo = document.getElementById('rj-tipo').value;
+  if(!(pct>0)) return alert('Informe o percentual do reajuste.');
+  const ids = [...document.querySelectorAll('.rj-chk:checked')].map(c=>c.dataset.id);
+  if(!ids.length) return alert('Selecione ao menos um serviço.');
+  if(!confirm(`${tipo==='aumentar'?'Aumentar':'Diminuir'} ${ids.length} serviço(s) em ${pct}%?\n\nVocê poderá desfazer depois, se precisar.`)) return;
+  const itens = [];
+  ids.forEach(id=>{ const s=serv(id); if(!s) return; const depois=rjNovoValor(s.valor); itens.push({id, antes:Number(s.valor)||0, depois}); s.valor = depois; });
+  DB.ultimoReajuste = { em: Date.now(), tipo, pct, itens };
+  await save(); closeModal(); render();
+  toast(`📈 ${itens.length} serviço(s) reajustado(s)`);
+}
+async function desfazerReajuste(){
+  const u = DB.ultimoReajuste; if(!u) return;
+  if(!confirm('Voltar os preços para antes do último reajuste?\n\n(Serviços que você alterou depois disso não são mexidos.)')) return;
+  let n=0;
+  u.itens.forEach(it=>{ const s=serv(it.id); if(s && Math.abs((Number(s.valor)||0)-it.depois)<0.005){ s.valor=it.antes; n++; } });
+  delete DB.ultimoReajuste;
+  await save(); closeModal(); render();
+  toast(`↩ ${n} serviço(s) voltaram ao preço anterior`);
+}
 // Taxas de pagamento configuradas (com padrão sensato se ainda não configuradas)
 function taxasAtuais(){
   const t = (DB.config && DB.config.taxas) || {};
@@ -1150,7 +1321,7 @@ function menuCalculadoraParcelas(){
   <label>Valor do serviço (R$) *</label>
   <input id="calc-valor" type="number" min="0" step="0.01" placeholder="0,00" oninput="calcularParcelasTela()" autofocus>
   <div id="calc-resultado" style="margin-top:14px"></div>
-  <div class="actions"><button class="btn" onclick="closeModal()">Fechar</button></div>`);
+  <div class="actions"><button class="btn sec" onclick="menuTaxasMaquininha()">💳 Alterar taxas</button><button class="btn" onclick="closeModal()">Fechar</button></div>`);
   setTimeout(()=>document.getElementById('calc-valor')?.focus(), 100);
 }
 function calcularParcelasTela(){
@@ -1163,7 +1334,7 @@ function calcularParcelasTela(){
   const debito = calcularTaxaPagamento(valor,'Cartão de débito',null);
 
   let html = `<div style="background:var(--gray-soft);border-radius:8px;padding:10px;margin-bottom:10px">
-    <div class="detail-line" style="border:none"><b>💵 À vista (Pix/Dinheiro)</b><span style="font-weight:800">${fmt(pix.comJuros)}</span></div>
+    <div class="detail-line" style="border:none"><b>💵 À vista (${rotuloAVista()})</b><span style="font-weight:800">${fmt(pix.comJuros)}</span></div>
     <div class="detail-line" style="border:none"><b>💳 Cartão de débito</b><span style="font-weight:800">${fmt(debito.comJuros)} <span class="hint">(+${debito.pct.toFixed(2)}%)</span></span></div>
   </div>
   <table><thead><tr><th>Parcelas</th><th class="right">Juro</th><th class="right">Cobrar do cliente</th><th class="right">Valor de cada parcela</th></tr></thead><tbody>
@@ -1829,7 +2000,7 @@ function vServicos(){
   return `
   <div class="spread">
     <input id="busca-servico" class="search" placeholder="🔍 Buscar serviço…" value="${esc(window._qs||'')}" oninput="window._qs=this.value;renderBusca()">
-    <button class="btn" onclick="formServico()">+ Novo Serviço</button>
+    <div class="row"><button class="btn sec" onclick="menuReajusteServicos()" title="Aumentar ou diminuir o preço de vários serviços de uma vez">📈 Reajustar preços</button><button class="btn" onclick="formServico()">+ Novo Serviço</button></div>
   </div>
   <div class="card">
     <p class="hint" style="margin-bottom:10px">Cadastre aqui os serviços que você presta (formatação, troca de tela, limpeza…) com o preço. Na hora de fazer a OS, é só selecionar da lista.</p>
@@ -2065,7 +2236,7 @@ function formOS(id, preCliente){
       <div><label>Valor pago (R$)</label><input id="f-opago" type="number" min="0" step="0.01" value="${o.valorPago??''}" oninput="calcTotalOS();atualizarTaxaOS()">
         <div class="hint">Deixe 0 se pendente.</div></div>
       <div><label>Forma de pagamento</label>
-        <select id="f-oforma" onchange="atualizarTaxaOS();atualizarPermutaCredito('f')">${['—','Dinheiro','Pix','Cartão de débito','Cartão de crédito','Transferência','Boleto','Permuta','Crédito do cliente','Cortesia','Outro'].map(s=>`<option ${o.formaPag===s?'selected':''}>${s}</option>`).join('')}</select></div>
+        <select id="f-oforma" onchange="atualizarTaxaOS();atualizarPermutaCredito('f')">${formasPag(o.formaPag,true).map(s=>`<option ${o.formaPag===s?'selected':''}>${s}</option>`).join('')}</select></div>
       <div><label>Data do pagamento</label><input id="f-odatapag" type="date" value="${o.dataPag||''}"></div>
       <div id="f-oparc-box" style="display:none"><label>Parcelas</label>
         <select id="f-oparc" onchange="atualizarTaxaOS()">${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${(o.parcelas||1)===i+1?'selected':''}>${i+1}x</option>`).join('')}</select></div>
@@ -2655,7 +2826,7 @@ function verOS(id){
 function textoOpcoesPagamento(valor){
   const rCartao1x = calcularTaxaPagamento(valor, 'Cartão de crédito', 1);
   if(!rCartao1x) return '';
-  return `💵 À vista (Pix/Dinheiro): ${fmt(valor)}\n💳 No cartão: a partir de ${fmt(rCartao1x.comJuros)} (parcelamos em até 12x, consulte as condições)`;
+  return `💵 À vista (${rotuloAVista()}): ${fmt(valor)}\n💳 No cartão: a partir de ${fmt(rCartao1x.comJuros)} (parcelamos em até 12x, consulte as condições)`;
 }
 /* ================= ORÇAMENTO RÁPIDO ================= */
 // Passo 1: escolher a OS do equipamento
@@ -3041,7 +3212,7 @@ function receberPagamento(id){
   <div class="grid g2" style="margin-top:10px">
     <div><label>Valor recebido agora (R$)</label><input id="rp-valor" type="number" min="0" step="0.01" value="${saldo.toFixed(2)}" oninput="atualizaQRPag();atualizarTaxaRP()"></div>
     <div><label>Forma de pagamento</label>
-      <select id="rp-forma" onchange="atualizarTaxaRP();atualizarPermutaCredito('rp')">${['Dinheiro','Pix','Cartão de débito','Cartão de crédito','Transferência','Boleto','Permuta','Crédito do cliente','Cortesia','Outro'].map(s=>`<option ${o.formaPag===s?'selected':''}>${s}</option>`).join('')}</select></div>
+      <select id="rp-forma" onchange="atualizarTaxaRP();atualizarPermutaCredito('rp')">${formasPag('').map(s=>`<option ${o.formaPag===s?'selected':''}>${s}</option>`).join('')}</select></div>
     <div id="rp-parc-box" style="display:none"><label>Parcelas</label>
       <select id="rp-parc" onchange="atualizarTaxaRP()">${Array.from({length:12},(_,i)=>`<option value="${i+1}">${i+1}x</option>`).join('')}</select></div>
   </div>
@@ -3052,7 +3223,7 @@ function receberPagamento(id){
   </div>
   <div id="rp-credito-box" style="display:none;margin-top:8px;font-size:12.5px"></div>
   <div id="rp-cortesia-box" style="display:none;margin-top:8px;font-size:12.5px"></div>
-  ${DB.config?.pixKey ? `
+  ${!pixAtivo() ? '' : DB.config?.pixKey ? `
   <div class="row" style="margin-top:14px;align-items:flex-start;gap:16px;background:var(--blue-soft);border-radius:10px;padding:12px">
     <div style="text-align:center">
       <div id="rp-qr" style="background:#fff;padding:8px;border-radius:8px;display:inline-block"></div>
@@ -3068,7 +3239,7 @@ function receberPagamento(id){
     <button class="btn sec" onclick="verOS('${o.id}')">Voltar</button>
     <button class="btn" onclick="confirmarPagamento('${o.id}')">Confirmar recebimento</button>
   </div>`);
-  if(DB.config?.pixKey) setTimeout(atualizaQRPag, 50);
+  if(pixAtivo() && DB.config?.pixKey) setTimeout(atualizaQRPag, 50);
   atualizarTaxaRP();
   atualizarPermutaCredito('rp');
 }
@@ -3164,7 +3335,7 @@ function imprimirOS(id, modo){
   modo = modo || 'saida';
   const saldo = saldoOS(o);
   // QR do PIX só no recibo de saída, e apenas se houver saldo a pagar
-  const payload = (modo==='saida' && DB.config?.pixKey && saldo>0) ? pixPayload(saldo) : '';
+  const payload = (modo==='saida' && pixAtivo() && DB.config?.pixKey && saldo>0) ? pixPayload(saldo) : '';
   qrDataURL(payload, qrImg => abrirImpressao(o, qrImg, modo));
 }
 const AVISO_DADOS = '⚠ ATENÇÃO: NÃO NOS RESPONSABILIZAMOS POR DADOS (ARQUIVOS, FOTOS, PROGRAMAS, SENHAS) PERDIDOS DURANTE OS PROCEDIMENTOS. É RESPONSABILIDADE DO CLIENTE MANTER CÓPIA DE SEGURANÇA (BACKUP) DE SEUS DADOS.';
@@ -3272,7 +3443,7 @@ function abrirImpressao(o, qrImg, modo){
   <tr><th>Pagamento</th><td>${pagStatus(o)}${o.formaPag && o.formaPag!=='—' ? ' — '+esc(o.formaPag):''}${o.dataPag?' em '+fdate(o.dataPag):''}</td>
   <th>Valor pago / Saldo</th><td>${fmt(o.valorPago||0)} / ${saldo>0 ? 'falta '+fmt(saldo) : 'quitado'}</td></tr></table>
   ${!comprovante && saldo>0 ? (function(){ const r = calcularTaxaPagamento(saldo,'Cartão de crédito',1); return r ? `<div style="font-size:11.5px;margin:6px 0;padding:6px 8px;background:#f6f6f6;border-radius:5px">
-    💵 <b>À vista (Pix/Dinheiro): ${fmt(saldo)}</b> &nbsp;·&nbsp; 💳 No cartão: a partir de ${fmt(r.comJuros)} (parcelamos em até 12x, consulte as condições)
+    💵 <b>À vista (${rotuloAVista()}): ${fmt(saldo)}</b> &nbsp;·&nbsp; 💳 No cartão: a partir de ${fmt(r.comJuros)} (parcelamos em até 12x, consulte as condições)
   </div>` : ''; })() : ''}
   ${comprovante && o._ultimoValorPago ? `<table><tr><th style="width:50%">Valor recebido agora</th><td><b>${fmt(o._ultimoValorPago)}</b></td></tr></table>` : ''}
   ${saldo<=0 && Number(o.valorTotal)>0 ? '<div class="quitado">✔ PAGAMENTO QUITADO — NADA MAIS A PAGAR REFERENTE A ESTA OS</div>' : ''}
@@ -3305,7 +3476,7 @@ function abrirImpressao(o, qrImg, modo){
   ${Number(o.valorTotal)>0 ? `<table><tr><th>Valor orçado / previsto</th><td><b>${fmt(o.valorTotal)}</b></td>
     <th>Entrada / sinal pago</th><td>${fmt(o.valorPago||0)}</td></tr></table>
     ${(function(){ const r = calcularTaxaPagamento(o.valorTotal,'Cartão de crédito',1); return r ? `<div style="font-size:11.5px;margin:6px 0;padding:6px 8px;background:#f6f6f6;border-radius:5px">
-      💵 <b>À vista (Pix/Dinheiro): ${fmt(o.valorTotal)}</b> &nbsp;·&nbsp; 💳 No cartão: a partir de ${fmt(r.comJuros)} (parcelamos em até 12x, consulte as condições)
+      💵 <b>À vista (${rotuloAVista()}): ${fmt(o.valorTotal)}</b> &nbsp;·&nbsp; 💳 No cartão: a partir de ${fmt(r.comJuros)} (parcelamos em até 12x, consulte as condições)
     </div>` : ''; })()}` : ''}
   <div class="termos">
     <b>TERMO DE ENTRADA</b>
@@ -4037,7 +4208,12 @@ function vConfig(){
       </tr>`).join('')}
     </tbody></table>` : '<div class="empty">Nenhum funcionário cadastrado ainda.</div>'}
   </div>
-    <p class="hint" style="margin-bottom:12px">Preencha para gerar o QR Code de pagamento. Ele aparece na tela "Receber pagamento" (já com o valor da OS) e na OS impressa.</p>
+  <div class="card">
+    <h2>💠 PIX</h2>
+    <label style="display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:14px;font-weight:700;color:var(--ink);margin-bottom:6px;cursor:pointer">
+      <input type="checkbox" id="cf-pixativo" style="width:auto;transform:scale(1.3)" ${pixAtivo()?'checked':''} onchange="alternarPix(this.checked)"> Aceitar pagamentos por PIX</label>
+    <div class="hint" style="margin-bottom:12px">Desligado: o PIX some das formas de pagamento, do QR Code, dos impressos, da calculadora e das mensagens de WhatsApp. Sua chave continua guardada.</div>
+    ${pixAtivo() ? `<p class="hint" style="margin-bottom:12px">Preencha para gerar o QR Code de pagamento. Ele aparece na tela "Receber pagamento" (já com o valor da OS) e na OS impressa.</p>
     <div class="grid g2">
       <div><label>Tipo da chave PIX *</label>
         <select id="cf-pixtipo" onchange="previewQR()">
@@ -4058,13 +4234,13 @@ function vConfig(){
         <textarea id="pix-copia" rows="4" readonly style="font-family:var(--mono);font-size:12px"></textarea>
         <button class="btn sec sm" style="margin-top:6px" onclick="copiarPix()">📋 Copiar código</button>
       </div>
-    </div>
+    </div>` : '<div class="hint">💠 O PIX está <b>desativado</b>. Ligue a chave acima para voltar a usar.</div>'}
   </div>
   <div class="card">
     <h2>💳 Taxas das formas de pagamento</h2>
     <p class="hint" style="margin-bottom:10px">Configure a taxa da maquininha/banco em cada forma de pagamento. Ao registrar um pagamento, o sistema calcula o juro e SOMA ao valor a cobrar do cliente (não desconta) — assim você recebe o valor cheio do serviço, e quem paga a taxa é o cliente que optou pelo parcelamento.</p>
     <div class="grid g2">
-      <div><label>PIX / Dinheiro (%)</label><input id="tx-pix" type="number" min="0" step="0.01" value="${(TAXAS.pixDinheiro??0)}"></div>
+      <div><label>${pixAtivo()?'PIX / Dinheiro':'Dinheiro'} (%)</label><input id="tx-pix" type="number" min="0" step="0.01" value="${(TAXAS.pixDinheiro??0)}"></div>
       <div><label>Cartão de débito (%)</label><input id="tx-deb" type="number" min="0" step="0.01" value="${(TAXAS.debito??0.75)}"></div>
     </div>
     <label style="margin-top:12px;display:block">Cartão de crédito — taxa por número de parcelas (%)</label>
@@ -4117,13 +4293,14 @@ async function buscarEmpresaCNPJ(){
 function capturarConfigDaTela(){
   if(!document.getElementById('cf-nome')) return; // tela de config não está aberta
   DB.config = DB.config || {};
+  const fo = (id,old)=> document.getElementById(id) ? f(id) : (old||'');   // campo escondido (PIX desligado) não apaga o que está guardado
   const rua=f('cf-rua'), bairro=f('cf-bairro'), cidade=f('cf-cidade'), estado=f('cf-estado').toUpperCase();
   Object.assign(DB.config, {
     nomeEmpresa:f('cf-nome'), fantasia:f('cf-fantasia'),
     cnpj:f('cf-cnpj'), telefone:f('cf-tel'), telefone2:f('cf-tel2'),
     rua, bairro, cidade, estado,
     endereco:[rua, bairro].filter(Boolean).join(' - '), email:f('cf-email'),
-    pixKey:f('cf-pixkey'), pixNome:f('cf-pixnome'), pixBanco:f('cf-pixbanco'), pixTipo:f('cf-pixtipo'),
+    pixKey:fo('cf-pixkey',DB.config.pixKey), pixNome:fo('cf-pixnome',DB.config.pixNome), pixBanco:fo('cf-pixbanco',DB.config.pixBanco), pixTipo:fo('cf-pixtipo',DB.config.pixTipo),
     termos:document.getElementById('cf-termos')?.value.trim()||DB.config.termos||'',
     termosSaida:document.getElementById('cf-termos-saida')?.value.trim()||DB.config.termosSaida||'',
     checklist: (function(){
@@ -4265,6 +4442,7 @@ function normalizarChavePix(chave, tipo){
 }
 function pixPayload(valor, cfg){
   const c = cfg || DB.config || {};
+  if(!cfg && !pixAtivo()) return '';      // PIX desligado nas configurações
   if(!c.pixKey) return '';
   const chave = normalizarChavePix(c.pixKey, c.pixTipo || DB.config?.pixTipo || 'Celular');
   const emv = (id,v)=> id + String(v.length).padStart(2,'0') + v;
@@ -4395,6 +4573,7 @@ function renderQR(elId, texto, size){
     : '<span class="hint">Não foi possível gerar o QR. Use o copia e cola.</span>';
 }
 function previewQR(){
+  if(!document.getElementById('qr-preview')) return;
   const cfg = {
     pixKey: document.getElementById('cf-pixkey')?.value.trim(),
     pixNome: document.getElementById('cf-pixnome')?.value.trim(),
@@ -4420,12 +4599,56 @@ function qrDataURL(payload, cb){
 /* ================= INICIALIZAÇÃO ================= */
 document.getElementById('hoje').textContent = new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 // Versão do programa — serve para conferir se a versão publicada é a mais recente (evita confusão com cache)
-const VERSAO_APP = 'v08.12.26-impressao-b';
+/* ================= MODO TESTE: faixa, dados de exemplo e reset ================= */
+if(MODO_TESTE){
+  document.title = '[TESTE] ' + document.title;
+  document.body.insertAdjacentHTML('afterbegin', `<div id="faixa-teste" style="background:#f59e0b;color:#1b1300;padding:8px 12px;font-size:13px;font-weight:700;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;text-align:center">
+    <span>🧪 MODO TESTE — ${TESTE_NUVEM ? 'usando a nuvem de TESTE (a da loja não é tocada)' : 'dados separados dos reais; nada daqui vai para a nuvem'}</span>
+    <button class="btn sm" onclick="importarBackup()">📂 Carregar backup real</button>
+    <button class="btn sm" onclick="popularDadosExemplo()">✨ Dados de exemplo</button>
+    <button class="btn sm" style="background:#b91c1c" onclick="resetarDadosTeste()">🗑 Zerar teste</button>
+  </div>`);
+}
+async function popularDadosExemplo(){
+  if((DB.ordens.length||DB.clientes.length) && !confirm('Já há dados neste teste. Adicionar os exemplos mesmo assim?')) return;
+  const dia = n => { const d=new Date(); d.setDate(d.getDate()-n); return isoLocal(d); };
+  const nomes=['Maria Souza','João Pereira','Ana Lima','Carlos Mendes','Padaria Pão Quente LTDA','Clínica Bem Viver'];
+  const eqs=[['Notebook','Dell','Inspiron 15'],['Desktop','PC','Gamer'],['Impressora','HP','Inkjet 416'],['Notebook','Lenovo','IdeaPad'],['Celular','Samsung','A15'],['Desktop','PC','Escritório']];
+  const base = Date.now();
+  nomes.forEach((n,i)=>{
+    DB.clientes.push({id:'ex-c'+i+'-'+base,nome:n,telefone:'(18) 9'+String(9000+i*111).padStart(4,'0')+'-'+String(1000+i*37)});
+    DB.equipamentos.push({id:'ex-e'+i+'-'+base,clienteId:'ex-c'+i+'-'+base,tipo:eqs[i][0],marca:eqs[i][1],modelo:eqs[i][2],serie:'EX'+(1000+i)});
+  });
+  DB.produtos.push({id:'ex-p1-'+base,nome:'SSD 240GB',qtd:8,min:2,venda:150,compra:100},{id:'ex-p2-'+base,nome:'Memória DDR4 8GB',qtd:1,min:2,venda:180,compra:120},{id:'ex-p3-'+base,nome:'Fonte 500W',qtd:4,min:1,venda:140,compra:90});
+  DB.servicos.push({id:'ex-s1-'+base,nome:'Formatação com backup',valor:100},{id:'ex-s2-'+base,nome:'Limpeza interna',valor:80});
+  const st=['Aberta','Em andamento','Aguardando peça','Concluída','Entregue','Entregue','Concluída','Desistência'];
+  garantirSeqOS();
+  for(let i=0;i<24;i++){
+    const k=i%6, status=st[i%st.length], fim=['Concluída','Entregue'].includes(status);
+    const total=[80,150,230,300,120,50][i%6];
+    DB.ordens.push({id:'ex-o'+i+'-'+base,num:DB.seqOS++,clienteId:'ex-c'+k+'-'+base,equipId:'ex-e'+k+'-'+base,
+      defeito:['Não liga','Lento','Tela quebrada','Não imprime','Superaquecendo','Sem som'][i%6],
+      servico: fim?'Serviço realizado de exemplo':'', status, dataEntrada:dia(5+i*8), dataConclusao: fim?dia(3+i*8):'',
+      garantiaDias: fim?90:0, voltagem:'Bivolt', atendente:'Exemplo', tecnico: fim?'Exemplo':'', checklist:[], fotos:[],
+      pecas:[], servicos:[], maoDeObra:total, subtotal:total, valorTotal:total,
+      valorPago: status==='Entregue'?total:(status==='Concluída'&&i%2?total/2:0), formaPag: status==='Entregue'?'Pix':'', dataPag: status==='Entregue'?dia(2+i*8):''});
+  }
+  await save(); render(); toast('✨ Dados de exemplo adicionados');
+}
+async function resetarDadosTeste(){
+  if(!MODO_TESTE) return;
+  if(!confirm('Apagar TODOS os dados deste MODO TESTE?\n\n(Os dados reais da loja não são afetados.)')) return;
+  try{ Object.keys(localStorage).filter(k=>k.startsWith('TESTE-')).forEach(k=>localStorage.removeItem(k)); }catch(e){}
+  await new Promise(r=>{ const q=indexedDB.deleteDatabase(PFX+'tecservice-idb'); q.onsuccess=q.onerror=q.onblocked=()=>r(); });
+  location.reload();
+}
+const VERSAO_APP = 'v11.12.26-reajuste-taxas-pix';
 document.getElementById('versao-app').textContent = '· ' + VERSAO_APP;
 
 // Restaura preferência de visualização (só simula no PC; celular já é responsivo)
 try{
-  if(localStorage.getItem('tecservice-view')==='mobile' && window.innerWidth > 600){
+  if(window.innerWidth > 600 && localStorage.getItem(PFX+'tecservice-menu')==='1') document.body.classList.add('menu-aberto');
+  if(localStorage.getItem(PFX+'tecservice-view')==='mobile' && window.innerWidth > 600){
     document.body.classList.add('mobile');
     document.getElementById('btn-mobile').textContent = '💻 Modo Computador';
   }
@@ -4469,7 +4692,7 @@ try{
 
   // Service Worker — necessário para o Chrome reconhecer como app instalável.
   // Só funciona quando hospedado em https:// (ex.: GitHub Pages). Em file:// é ignorado.
-  if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  if(!MODO_TESTE && 'serviceWorker' in navigator && location.protocol.startsWith('http')){
     // Remove registros antigos antes de registrar o novo — evita servir versão velha em cache
     navigator.serviceWorker.getRegistrations().then(regs=>{
       regs.forEach(r=>{ if(r.active && r.active.scriptURL.startsWith('blob:')) r.unregister(); });
@@ -4512,7 +4735,7 @@ async function instalarApp(){
 }
 
 /* ================= LOGIN / ACESSO ================= */
-const LOGIN_KEY = 'tecservice-auth';
+const LOGIN_KEY = PFX + 'tecservice-auth';
 function tentarLogin(){
   const val = document.getElementById('login-senha').value;
   if(val === SENHA_ACESSO){
