@@ -47,7 +47,9 @@
     header{flex-direction:column;align-items:stretch;gap:8px;padding:12px 14px}
     header h1{font-size:16px}
     .header-btns{width:100%}
-    .header-btns .btn{flex:1;min-width:0;text-align:center}
+    .header-btns{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:4px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+    .header-btns::-webkit-scrollbar{display:none}
+    .header-btns .btn{flex:0 0 auto;min-width:0;white-space:nowrap;text-align:center;font-size:13px;padding:9px 13px;line-height:1.2}
     nav{overflow-x:auto}
     nav button{padding:12px 14px;font-size:14px;white-space:nowrap}
     main{padding:12px 10px 60px}
@@ -4642,7 +4644,7 @@ async function resetarDadosTeste(){
   await new Promise(r=>{ const q=indexedDB.deleteDatabase(PFX+'tecservice-idb'); q.onsuccess=q.onerror=q.onblocked=()=>r(); });
   location.reload();
 }
-const VERSAO_APP = 'v11.12.26-reajuste-taxas-pix';
+const VERSAO_APP = 'v12.12.26-celular-botoes';
 document.getElementById('versao-app').textContent = '· ' + VERSAO_APP;
 
 // Restaura preferência de visualização (só simula no PC; celular já é responsivo)
